@@ -11,3 +11,12 @@ every repo automatically).
 
 The gitea token is read from `~/.config/tea/config.yml` (or `$GITEA_TOKEN`);
 pushing uses ssh.
+
+## Branches
+
+- `rawhide`: Fedora's rawhide, unchanged.
+- `factory`: what OBS builds. Starts as a copy of `rawhide`. Our own fixes are
+  committed here; `addpkg` then merges new Fedora commits into it (no
+  force-pushes). On a conflict only `rawhide` is updated and the package is
+  reported; resolve it by merging `rawhide` into `factory` by hand.
+  `git log rawhide..factory` shows our changes.

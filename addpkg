@@ -1,25 +1,52 @@
 #!/bin/bash
 # SPDX-License-Identifier: GPL-2.0-or-later
 # usage: [commit=1] [force=1] addpkg PKG...  - mirror Fedora dist-git PKG into $gitea/$org/PKG
-# pushes $fedorabranch (rawhide) as $branch (factory), keeping Fedora's history.
+# Fedora's $fedorabranch (rawhide) is pushed unchanged as $fedorabranch.
+# $branch (factory) is what OBS builds: it starts as a copy of rawhide, and when it has
+# our own commits on top, new Fedora commits are merged into it. On a merge conflict
+# only rawhide is updated, factory is left as is, and the exit code is 1.
 # commit=0 (default) only fetches and prints what would be done; force=1 allows non-fast-forward pushes
 . "$(dirname "$0")/lib.sh"
 : ${force:=0}
 [ $# -gt 0 ] || die "usage: addpkg PKG..."
+rc=0
 for pkg in "$@"; do
-    [[ $pkg =~ ^[A-Za-z0-9_.-]+$ ]] || { log "$pkg: name not valid for gitea, skipped"; continue; }
+    [[ $pkg =~ ^[A-Za-z0-9_.-]+$ ]] || { log "$pkg: name not valid for gitea, skipped"; rc=1; continue; }
     g=$cache/git/$pkg.git
     if [ -d $g ]; then
         git -C $g fetch -q origin "+refs/heads/$fedorabranch:refs/heads/$fedorabranch" || die "$pkg: fetch failed"
     else
         git clone -q --bare --single-branch -b $fedorabranch $fedora/$pkg.git $g || die "$pkg: clone from $fedora failed"
     fi
-    rev=$(git -C $g rev-parse --short $fedorabranch)
+    up=$(git -C $g rev-parse $fedorabranch)
     if gitea_api GET repos/$org/$pkg >/dev/null 2>&1; then exists=1; else exists=0; fi
-    remote=$(git ls-remote $gitea/$org/$pkg.git refs/heads/$branch 2>/dev/null | cut -c1-7)
-    [ -n "$remote" ] && [ "$remote" = "$rev" ] && { log "$pkg: $branch already at $rev"; continue; }
+    # current state of our repo: refs/obs/{rawhide,factory}
+    git -C $g for-each-ref --format='delete %(refname)' refs/obs/ | git -C $g update-ref --stdin
+    if [ $exists = 1 ]; then
+        git -C $g fetch -q $gitea/$org/$pkg.git "+refs/heads/*:refs/obs/*" || die "$pkg: fetch from $org/$pkg failed"
+    fi
+    ours=$(git -C $g rev-parse -q --verify refs/obs/$branch)
+    s=${up:0:7}
+    # decide the new factory head
+    if [ -z "$ours" ]; then
+        new=$up what="$branch: new at $s"
+    elif git -C $g merge-base --is-ancestor $up $ours; then
+        new=$ours what="$branch: already contains $fedorabranch $s"
+    elif git -C $g merge-base --is-ancestor $ours $up; then
+        new=$up what="$branch: fast-forward ${ours:0:7} -> $s"
+    elif tree=$(git -C $g merge-tree --write-tree --name-only $ours $up); then
+        new=$(git -C $g commit-tree $tree -p $ours -p $up -m "Merge Fedora $fedorabranch $s into $branch") || die "$pkg: commit-tree failed"
+        what="$branch: merge $fedorabranch $s into ${ours:0:7} -> ${new:0:7}"
+    else # still push rawhide, so the conflict can be resolved from the gitea repo
+        new=$ours what="$branch: CONFLICT merging $fedorabranch $s into ${ours:0:7}: $(echo "$tree" | sed '1d;/^$/,$d' | tr '\n' ' ')- resolve by hand"
+        rc=1
+    fi
+    refspecs=()
+    [ "$(git -C $g rev-parse -q --verify refs/obs/$fedorabranch)" = "$up" ] || refspecs+=($up:refs/heads/$fedorabranch)
+    [ "$new" = "$ours" ] || refspecs+=($new:refs/heads/$branch)
+    if [ ${#refspecs[@]} = 0 ]; then log "$pkg: nothing to push ($what)"; continue; fi
     if [ "$commit" != 1 ]; then
-        log "$pkg: would $([ $exists = 1 ] || echo 'create repo and ')push $fedorabranch $rev to $org/$pkg:$branch${remote:+ (now $remote)}; commit=1 to send"
+        log "$pkg: would $([ $exists = 1 ] || echo 'create repo, ')push $fedorabranch $s, $what; commit=1 to send"
         continue
     fi
     if [ $exists = 0 ]; then
@@ -28,7 +55,8 @@ for pkg in "$@"; do
         log "$pkg: created $gitea/$org/$pkg"
     fi
     pf=; [ "$force" = 1 ] && pf=--force
-    git -C $g push -q $pf $giteassh:$org/$pkg.git $fedorabranch:refs/heads/$branch 2>&1 | grep -v "^remote: Hook" \
-        ; [ ${PIPESTATUS[0]} = 0 ] || die "$pkg: push failed (force=1 for non-fast-forward)"
-    log "$pkg: pushed $rev to $org/$pkg:$branch"
+    git -C $g push -q --atomic $pf $giteassh:$org/$pkg.git "${refspecs[@]}" 2>&1 | grep -Ev "^remote: (Hook |Running hook|Create a new pull request| +https:.*/pulls/new/| *$)" \
+        ; [ ${PIPESTATUS[0]} = 0 ] || { log "$pkg: push failed (force=1 for non-fast-forward)"; rc=1; continue; }
+    log "$pkg: pushed $fedorabranch $s, $what"
 done
+exit $rc
