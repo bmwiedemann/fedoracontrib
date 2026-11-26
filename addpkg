@@ -1,0 +1,34 @@
+#!/bin/bash
+# SPDX-License-Identifier: GPL-2.0-or-later
+# usage: [commit=1] [force=1] addpkg PKG...  - mirror Fedora dist-git PKG into $gitea/$org/PKG
+# pushes $fedorabranch (rawhide) as $branch (factory), keeping Fedora's history.
+# commit=0 (default) only fetches and prints what would be done; force=1 allows non-fast-forward pushes
+. "$(dirname "$0")/lib.sh"
+: ${force:=0}
+[ $# -gt 0 ] || die "usage: addpkg PKG..."
+for pkg in "$@"; do
+    [[ $pkg =~ ^[A-Za-z0-9_.-]+$ ]] || { log "$pkg: name not valid for gitea, skipped"; continue; }
+    g=$cache/git/$pkg.git
+    if [ -d $g ]; then
+        git -C $g fetch -q origin "+refs/heads/$fedorabranch:refs/heads/$fedorabranch" || die "$pkg: fetch failed"
+    else
+        git clone -q --bare --single-branch -b $fedorabranch $fedora/$pkg.git $g || die "$pkg: clone from $fedora failed"
+    fi
+    rev=$(git -C $g rev-parse --short $fedorabranch)
+    if gitea_api GET repos/$org/$pkg >/dev/null 2>&1; then exists=1; else exists=0; fi
+    remote=$(git ls-remote $gitea/$org/$pkg.git refs/heads/$branch 2>/dev/null | cut -c1-7)
+    [ -n "$remote" ] && [ "$remote" = "$rev" ] && { log "$pkg: $branch already at $rev"; continue; }
+    if [ "$commit" != 1 ]; then
+        log "$pkg: would $([ $exists = 1 ] || echo 'create repo and ')push $fedorabranch $rev to $org/$pkg:$branch${remote:+ (now $remote)}; commit=1 to send"
+        continue
+    fi
+    if [ $exists = 0 ]; then
+        gitea_api POST orgs/$org/repos "{\"name\":\"$pkg\",\"default_branch\":\"$branch\",\"description\":\"Fedora package $pkg from $fedora/$pkg\"}" >/dev/null \
+            || die "$pkg: creating $org/$pkg failed"
+        log "$pkg: created $gitea/$org/$pkg"
+    fi
+    pf=; [ "$force" = 1 ] && pf=--force
+    git -C $g push -q $pf $giteassh:$org/$pkg.git $fedorabranch:refs/heads/$branch 2>&1 | grep -v "^remote: Hook" \
+        ; [ ${PIPESTATUS[0]} = 0 ] || die "$pkg: push failed (force=1 for non-fast-forward)"
+    log "$pkg: pushed $rev to $org/$pkg:$branch"
+done
