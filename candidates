@@ -58,13 +58,14 @@ sub ok($) {
 sub provider($) { for (names($_[0])) { return $provsrc{$_} if $provsrc{$_} } return '' }
 
 my (%rundeps, %ownprov); # Fedora source -> its binaries' Requires; -> names its own binaries provide
-tsv::read_tsv("$cache/fedora-provides.tsv", sub { my $s = $bsrc{$_[1]}; $ownprov{$s}{$_[0]} = 1 if $s && ($status{$s} // '') eq 'missing' });
+sub cand($) { my $st = $status{$_[0]} // ''; $st eq 'missing' || ($ENV{devel} && $st eq 'have-devel') }
+tsv::read_tsv("$cache/fedora-provides.tsv", sub { my $s = $bsrc{$_[1]}; $ownprov{$s}{$_[0]} = 1 if $s && cand($s) });
 my @srcrows = @{tsv::read_tsv("$cache/fedora-sources.tsv")};
 # reverse dependencies: which other sources need this one at build or run time
 tsv::read_tsv("$cache/fedora-binaries.tsv", sub {
     my ($bin, $src, $ver, $arch, $req) = @_;
     for my $d (split /,/, $req) {
-        push @{$rundeps{$src}}, $d if ($status{$src} // '') eq 'missing';
+        push @{$rundeps{$src}}, $d if cand($src);
         my $p = provider($d); $rdep{$p}{$src} = 1 if $p && $p ne $src;
     }
 });
@@ -73,7 +74,7 @@ for (@srcrows) { my ($name, $bd) = @$_[0, 4]; for (split /,/, $bd) { my $p = pro
 my (@rows, %want);
 for (@srcrows) {
     my ($name, $ver, $home, $size, $bd, $summary) = @$_;
-    next unless ($status{$name} // '') eq 'missing' || ($ENV{devel} && ($status{$name} // '') eq 'have-devel');
+    next unless cand($name);
     next if grep { $name =~ $_ } @block;
     next if ($brmap{$name} // '') eq '-'; # not needed on openSUSE (perl-generators ...)
     next if grep { $name =~ $_->[0] && !$eco{$_->[1]} } @ecos;

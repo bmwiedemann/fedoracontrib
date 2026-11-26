@@ -84,7 +84,8 @@ tsv::read_tsv("$cache/fedora-sources.tsv", sub {
     elsif (length $home && $url{norm_url($home)} && $furl{norm_url($home)} == 1 && keys %{{ map { lc($_) => 1 } @{$url{norm_url($home)}} }} == 1) { ($status, $ev) = ('have-url', "$home = $url{norm_url($home)}[0]") }
     elsif (@hit || @fphit) { ($status, $ev) = ('missing', "weak: " . join(' ', @hit, @fphit[0 .. ($#fphit > 2 ? 2 : $#fphit)])) }
     else { ($status, $ev) = ('missing', '') }
-    $status = 'have-devel' if $origins && !grep { !/^devel:/ } @$origins;
+    # (debiancontrib lists Factory's own packages as devel:openSUSE:Factory)
+    $status = 'have-devel' if $origins && !grep { !/^devel:/ || $_ eq 'devel:openSUSE:Factory' } @$origins;
     if ($ours{$name}) {
         print STDERR "possible duplicate in contrib-fedora: $name $status $ev\n" if $status =~ /^have-/;
         ($status, $ev) = ('ours', $status eq 'missing' ? '' : "$status $ev");

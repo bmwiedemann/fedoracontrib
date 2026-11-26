@@ -15,7 +15,8 @@ die() { echo "${0##*/}: $*" >&2; exit 1; }
 log() { echo "$(date +%T) $*" >&2; }
 
 # token from $GITEA_TOKEN or tea's config; handed to curl on stdin, so it never shows up in ps
-: ${GITEA_TOKEN:=$(awk '$1=="token:"{print $2; exit}' ~/.config/tea/config.yml 2>/dev/null)}
+# (tea can hold several logins: take the one whose url is $gitea)
+: ${GITEA_TOKEN:=$(awk -v u="$gitea" '/^- /{t=""; m=0} {sub(/^- /, "  ")} $1=="token:"{t=$2} $1=="url:" && $2==u {m=1} m && t {print t; exit}' ~/.config/tea/config.yml 2>/dev/null)}
 # gitea_api METHOD PATH [JSON] [CURLARGS...]: call the gitea API
 gitea_api() {
     [ -n "$GITEA_TOKEN" ] || die "no gitea token: set GITEA_TOKEN or configure tea"
