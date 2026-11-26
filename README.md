@@ -7,6 +7,7 @@ every repo automatically).
 
     ./addpkg sl                # dry run
     commit=1 ./addpkg sl cowsay
+    commit=1 ./updateall       # sync all repos in the org, e.g. from cron
 
 The gitea token is read from `~/.config/tea/config.yml` (or `$GITEA_TOKEN`);
 pushing uses ssh.
