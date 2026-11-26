@@ -1,0 +1,88 @@
+#!/usr/bin/perl
+# SPDX-License-Identifier: GPL-2.0-or-later
+# usage: match  - decide for every Fedora source whether openSUSE already has an equivalent, or we do
+# writes cache/match.tsv (source, status, evidence) and out/match-audit.tsv for the weaker matches
+# status: ours (in $org), have-manual, have-name, have-norm, have-binary, have-provides, have-url, missing
+use strict; use warnings;
+use FindBin;
+BEGIN { unshift @INC, ($ENV{debiancontrib} // "$ENV{HOME}/git/debiancontrib") . "/lib" }
+use tsv;
+use deb qw(norm_url);
+
+my $top = $FindBin::RealBin;
+my $cache = $ENV{cache} // "$top/cache";
+my $suse = $ENV{suse} // ($ENV{debiancontrib} // "$ENV{HOME}/git/debiancontrib") . "/cache";
+my $out = $ENV{out} // "$top/out";
+mkdir $out;
+
+# openSUSE side, from debiancontrib's indexsuse
+my (%src, %surl, %url, %prov, %binsrc);
+tsv::read_tsv("$suse/suse-sources.tsv", sub { push @{$src{lc $_[0]}}, $_[3]; $surl{lc $_[0]} //= norm_url($_[2]); push @{$url{norm_url($_[2])}}, $_[0] if $_[2] =~ m{^https?://[^/]+/.} });
+tsv::read_tsv("$suse/suse-binaries.tsv", sub { $binsrc{$_[0]} //= $_[1] || $_[0] });
+tsv::read_tsv("$suse/suse-provides.tsv", sub { $prov{$_[0]} //= $_[1] }); # also has every binary name and the /usr/bin etc. files
+my %provlc = map { lc($_) => $prov{$_} } grep { !m{[/(]} } keys %prov;
+sub susesrc($) { my $b = shift; $binsrc{$b} // $b }
+
+# Fedora side
+my (%fbins, %fprov); # source -> [binaries]; binary -> [provides worth comparing]
+tsv::read_tsv("$cache/fedora-binaries.tsv", sub { push @{$fbins{$_[1]}}, $_[0] unless $_[0] =~ /-(debuginfo|debugsource)$/ });
+# provides that name an upstream thing the same way in both distributions; golang()/crate()/R() are Fedora-only
+my $strong = qr{^(?:pkgconfig|perl|python3dist|mvn|rubygem|font|npm|cmake)\(|^lib[^/(]+\.so\.\d[^(]*\(\)\(64bit\)$|^/usr/s?bin/[^/]+$};
+tsv::read_tsv("$cache/fedora-provides.tsv", sub { push @{$fprov{$_[1]}}, $_[0] if $_[0] =~ $strong });
+
+# Fedora source name -> openSUSE source name candidates
+# a version suffix only counts with the same homepage: gtksourceview3, ghc9.14 yes; build2, flac123 no
+sub norm($$) {
+    my ($n, $home) = (lc $_[0], norm_url($_[1])); my %c;
+    for ($n =~ tr/_/-/r, $n =~ s/^python3-/python-/r, $n =~ s/^mingw-/mingw64-/r, $n =~ s/^php-/php8-/r,
+         $n =~ s/^golang-//r, $n =~ s/^nodejs-//r, $n =~ s/^gap-pkg-/gap-/r) { $c{$_} = 1 if $_ ne $n }
+    my $v = $n =~ s/^(.+?)-?\d+(\.\d+)*$/$1/r;
+    $c{$v} = 1 if $v ne $n && $src{$v} && length $home && $surl{$v} eq $home;
+    return grep { $src{$_} } sort keys %c;
+}
+# Fedora binary name -> openSUSE binary/provide
+sub bnorm($) { my $n = lc shift; grep { $provlc{$_} } $n, $n =~ s/^hunspell-/myspell-/r }
+
+my %furl; tsv::read_tsv("$cache/fedora-sources.tsv", sub { $furl{norm_url($_[2])}++ if length $_[2] });
+my %ours = map { chomp; $_ => 1 } do { open(my $h, '<', "$cache/ours.txt") or die "$cache/ours.txt: $! (run fetchindex)"; <$h> };
+my %have = map { chomp; split /\t/ } grep { !/^#/ && /\S/ } do { open(my $h, '<', "$top/exceptions/have") or die; <$h> };
+my (@res, @audit, %count);
+tsv::read_tsv("$cache/fedora-sources.tsv", sub {
+    my ($name, $ver, $home) = @_;
+    my ($status, $ev);
+    my @b = grep { !/-(doc|docs|devel|static|common|data|libs|tests|examples|help|langpack-.*)$/ } @{$fbins{$name} // []};
+    @b = @{$fbins{$name} // []} unless @b;
+    my %bhit = map { my @x = bnorm($_); @x ? ($_ => $provlc{$x[0]}) : () } @b;
+    my @hit = grep { $bhit{$_} } @b;
+    my %fp = map { $_ => 1 } map { @{$fprov{$_} // []} } @{$fbins{$name} // []};
+    my @fp = sort keys %fp;
+    my @fphit = grep { $prov{$_} } @fp;
+    my %own = map { ("/usr/bin/$_" => 1, "/usr/sbin/$_" => 1) } $name, @b;
+    if ($have{$name} && $have{$name} eq '-') { ($status, $ev) = ('missing', 'distinct (exceptions/have)') }
+    elsif ($have{$name}) { ($status, $ev) = ('have-manual', $have{$name}) }
+    elsif ($src{lc $name}) { ($status, $ev) = ('have-name', join(' ', @{$src{lc $name}})) }
+    elsif (my @n = norm($name, $home)) { ($status, $ev) = ('have-norm', "$n[0] @{$src{$n[0]}}") }
+    elsif (@hit && (@hit * 2 >= @b || grep { $_ eq $name } @hit)) {
+        my %s; $s{susesrc($bhit{$_})}++ for @hit;
+        ($status, $ev) = ('have-binary', join(',', sort keys %s) . " for " . scalar(@hit) . "/" . scalar(@b) . " binaries");
+    }
+    # one command is too common to decide on (memdump, notify), unless it is the package's own name
+    elsif (@fphit && @fphit * 2 >= @fp && (@fphit >= 2 || $own{$fphit[0]} || $fphit[0] =~ /^(pkgconfig|perl|python3dist|mvn|rubygem|font)\(/)) {
+        my %s; $s{susesrc($prov{$_})}++ for @fphit;
+        my @s = sort { $s{$b} <=> $s{$a} || $a cmp $b } keys %s; splice @s, 3;
+        ($status, $ev) = ('have-provides', join(',', @s) . " " . scalar(@fphit) . "/" . scalar(@fp) . " e.g. $fphit[0]");
+    }
+    elsif (length $home && $url{norm_url($home)} && $furl{norm_url($home)} == 1 && keys %{{ map { lc($_) => 1 } @{$url{norm_url($home)}} }} == 1) { ($status, $ev) = ('have-url', "$home = $url{norm_url($home)}[0]") }
+    elsif (@hit || @fphit) { ($status, $ev) = ('missing', "weak: " . join(' ', @hit, @fphit[0 .. ($#fphit > 2 ? 2 : $#fphit)])) }
+    else { ($status, $ev) = ('missing', '') }
+    if ($ours{$name}) {
+        print STDERR "possible duplicate in contrib-fedora: $name $status $ev\n" if $status =~ /^have-/;
+        ($status, $ev) = ('ours', $status eq 'missing' ? '' : "$status $ev");
+    }
+    $count{$status}++;
+    push @res, [$name, $status, $ev];
+    push @audit, $res[-1] if $status =~ /^have-(url|binary|provides)$/ || $ev =~ /^weak/;
+});
+tsv::write_tsv("$cache/match.tsv", \@res);
+tsv::write_tsv("$out/match-audit.tsv", \@audit);
+print map { sprintf "%-14s %d\n", $_, $count{$_} } sort keys %count;

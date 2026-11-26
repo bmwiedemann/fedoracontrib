@@ -2,14 +2,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 # usage: [commit=1] updateall  - run addpkg for every repo in $gitea/$org (except .profile etc.)
 . "$(dirname "$0")/lib.sh"
-pkgs=() page=1
-while :; do
-    names=$(gitea_api GET "orgs/$org/repos?limit=50&page=$page" | python3 -c 'import json,sys; [print(r["name"]) for r in json.load(sys.stdin)]') \
-        || die "listing $org repos failed"
-    [ -n "$names" ] || break
-    pkgs+=($names); page=$((page+1))
-done
-pkgs=($(printf '%s\n' "${pkgs[@]}" | grep -v '^\.' | sort))
+pkgs=($(orgrepos)) || exit 1
 log "${#pkgs[@]} packages in $org"
 rc=0
 for pkg in "${pkgs[@]}"; do "$top/addpkg" "$pkg" || rc=1; done # one failure must not stop the rest

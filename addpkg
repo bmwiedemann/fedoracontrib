@@ -5,13 +5,21 @@
 # $branch (factory) is what OBS builds: it starts as a copy of rawhide, and when it has
 # our own commits on top, new Fedora commits are merged into it. On a merge conflict
 # only rawhide is updated, factory is left as is, and the exit code is 1.
-# commit=0 (default) only fetches and prints what would be done; force=1 allows non-fast-forward pushes
+# commit=0 (default) only fetches and prints what would be done; force=1 allows non-fast-forward pushes;
+# dup=1 creates a repo even when match says openSUSE already has the package
 . "$(dirname "$0")/lib.sh"
-: ${force:=0}
+: ${force:=0} ${dup:=0}
 [ $# -gt 0 ] || die "usage: addpkg PKG..."
 rc=0
 for pkg in "$@"; do
     [[ $pkg =~ ^[A-Za-z0-9_.-]+$ ]] || { log "$pkg: name not valid for gitea, skipped"; rc=1; continue; }
+    st=$(awk -F'\t' -v k="$pkg" '$1 == k { print $2 " " $3 }' $cache/match.tsv 2>/dev/null)
+    case "$st" in
+        have-*) if [ "$dup" != 1 ] && ! gitea_api GET repos/$org/$pkg >/dev/null 2>&1; then
+                    log "$pkg: openSUSE already has it ($st), use dup=1"; continue
+                fi ;;
+        '') [ -e $cache/match.tsv ] && log "$pkg: not a Fedora rawhide source in $cache/match.tsv" ;;
+    esac
     g=$cache/git/$pkg.git
     if [ -d $g ]; then
         git -C $g fetch -q origin "+refs/heads/$fedorabranch:refs/heads/$fedorabranch" || die "$pkg: fetch failed"

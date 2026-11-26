@@ -1,0 +1,52 @@
+#!/usr/bin/perl
+# SPDX-License-Identifier: GPL-2.0-or-later
+# usage: indexfedora  - parse Fedora rawhide repodata from $cache/fedora into cache/fedora-*.tsv
+# fedora-sources.tsv:  name version url srpmsize buildrequires summary
+# fedora-binaries.tsv: name source version arch
+# fedora-provides.tsv: provide-or-file binary
+use strict; use warnings;
+use FindBin;
+BEGIN { unshift @INC, ($ENV{debiancontrib} // "$ENV{HOME}/git/debiancontrib") . "/lib" }
+use tsv;
+
+my $cache = $ENV{cache} // "$FindBin::RealBin/cache";
+my (@src, @bin, @prov);
+
+# primary.xml: one package per block, createrepo writes one tag per line (as in debiancontrib's indexsuse)
+sub primary($$) {
+    my ($file, $issrc) = @_;
+    open(my $fh, "zstd -dc $file |") or die "$file: $!";
+    my (%p, $in);
+    while (<$fh>) {
+        if (m{^<package type=}) { %p = (); $in = '' }
+        elsif (m{^  <name>([^<]+)</name>}) { $p{name} = $1 }
+        elsif (m{^  <arch>([^<]+)</arch>}) { $p{arch} = $1 }
+        elsif (m{^  <version epoch="(\d+)" ver="([^"]+)" rel="([^"]+)"}) { $p{ver} = ($1 ? "$1:" : '') . "$2-$3" }
+        elsif (m{^  <summary>([^<]*)</summary>}) { $p{summary} = $1 }
+        elsif (m{^  <url>([^<]*)</url>}) { $p{url} = $1 }
+        elsif (m{^  <size package="(\d+)"}) { $p{size} = $1 }
+        elsif (m{<rpm:sourcerpm>(.+?)-[^-]+-[^-]+\.src\.rpm</rpm:sourcerpm>}) { $p{source} = $1 }
+        elsif (m{<rpm:(provides|requires)>}) { $in = $1 }
+        elsif (m{</rpm:(provides|requires)>}) { $in = '' }
+        elsif ($in && m{<rpm:entry name="([^"]+)"}) { push @{$p{$in}}, $1 }
+        elsif (m{^    <file(?: type="dir")?>([^<]+)</file>}) { push @{$p{provides}}, $1 }
+        elsif (m{^</package>}) {
+            s/&amp;/&/g, s/&lt;/</g, s/&gt;/>/g, s/&quot;/"/g, s/&apos;/'/g for grep { defined } $p{url}, $p{summary}, @{$p{requires} // []}, @{$p{provides} // []};
+            if ($issrc) {
+                my %seen; my @br = grep { !/^rpmlib\(/ && !$seen{$_}++ } @{$p{requires} // []};
+                push @src, [$p{name}, $p{ver}, $p{url} // '', $p{size} // 0, join(',', @br), $p{summary} // ''];
+            } else {
+                push @bin, [$p{name}, $p{source} // '', $p{ver}, $p{arch}];
+                my %seen; push @prov, map { [$_, $p{name}] } grep { !$seen{$_}++ } $p{name}, @{$p{provides} // []};
+            }
+        }
+    }
+    close $fh or die "$file: zstd failed";
+}
+
+primary("$cache/fedora/source/primary.xml.zst", 1);
+primary("$cache/fedora/x86_64/primary.xml.zst", 0);
+tsv::write_tsv("$cache/fedora-sources.tsv", \@src);
+tsv::write_tsv("$cache/fedora-binaries.tsv", \@bin);
+tsv::write_tsv("$cache/fedora-provides.tsv", \@prov);
+printf "%d sources, %d binaries, %d provides\n", scalar @src, scalar @bin, scalar @prov;
