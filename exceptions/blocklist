@@ -1,0 +1,15 @@
+# Fedora source name regexes candidates never proposes: Fedora's own infrastructure and branding
+^fedora-
+-fedora$
+^anaconda
+^koji
+^copr-
+# Fedora packaging plumbing: openSUSE has its own macros and tools for this
+-rpm-macros$
+^gpgverify$
+^openpgpverify$
+^rubypick$
+^redhat-
+^ansible-packaging$
+-srpm-macros$
+^rpm-mpi-hooks$

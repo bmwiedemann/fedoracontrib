@@ -1,1 +1,16 @@
 # Fedora source<TAB>openSUSE package that covers it, or - for "distinct, not the same as the name-alike"
+compat-lua	lua51
+libutempter	utempter
+msgpack	msgpack-c
+sgml-common	sgml-skel
+publicsuffix-list	publicsuffix
+tesseract-tessdata	tesseract-ocr-traineddata
+emacs-filesystem	emacs
+kde-filesystem	kf6-filesystem
+mailcap	aaa_base
+crontabs	cronie
+mpi4py	python-mpi4py
+qt6	qt6-base
+qt5	libqt5-qtbase
+docbook-style-xsl	docbook-xsl
+docbook5-style-xsl	docbook-xsl

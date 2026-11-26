@@ -1,0 +1,12 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-or-later
+# usage: [commit=1] update  - regular maintenance: refresh indexes, rematch, sync our repos from Fedora
+# without commit=1, updateall only reports what it would push
+set -e
+cd "$(dirname "$0")"
+( cd "${debiancontrib:-$HOME/git/debiancontrib}" && ./fetchindex && ./indexsuse )
+./fetchindex
+./indexfedora
+./match
+./candidates > /dev/null
+./updateall

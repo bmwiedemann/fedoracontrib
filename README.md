@@ -8,9 +8,11 @@ every repo automatically).
     ./fetchindex               # Fedora rawhide repodata + list of our repos into cache/
     ./indexfedora              # parse it into cache/fedora-*.tsv
     ./match                    # which Fedora sources openSUSE (or we) already have: cache/match.tsv
+    ready=1 limit=30 ./candidates # best next packages
     ./addpkg sl                # dry run
     commit=1 ./addpkg sl cowsay
-    commit=1 ./updateall       # sync all repos in the org, e.g. from cron
+    commit=1 ./updateall       # sync all repos in the org
+    commit=1 ./update          # regular maintenance (cron): all of the above + updateall
 
 The gitea token is read from `~/.config/tea/config.yml` (or `$GITEA_TOKEN`);
 pushing uses ssh.
@@ -44,3 +46,20 @@ debiancontrib.
 
 Weaker matches go to `out/match-audit.tsv` for review. `addpkg` refuses to
 create a repo for a `have-*` package unless `dup=1`.
+
+## Candidates
+
+`candidates` ranks the `missing` Fedora sources by how many other Fedora
+sources need them (BuildRequires or Requires), as Fedora has no popcon. It
+lists BuildRequires that openSUSE (or our own packages) does not provide, and
+explicit runtime Requires on packages openSUSE lacks; auto-generated ones
+(sonames, perl(), python3.Xdist() ...) are ignored since an openSUSE build
+regenerates them. `ready=1` keeps only those with nothing unresolved.
+
+- `exceptions/ecosystems`: name patterns skipped unless `ecosystems=rust,go,...`
+- `exceptions/blocklist`: Fedora infrastructure and packaging plumbing
+- `exceptions/brmap`: Fedora dependency -> openSUSE name (or `-`)
+- `out/unresolved.tsv`: most wanted unresolved dependencies, to extend brmap
+
+The biggest blocker is `pyproject-rpm-macros` (1110 candidates): openSUSE's
+python-rpm-macros lacks Fedora's %pyproject_buildrequires/%pyproject_save_files.

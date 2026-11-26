@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 # usage: indexfedora  - parse Fedora rawhide repodata from $cache/fedora into cache/fedora-*.tsv
 # fedora-sources.tsv:  name version url srpmsize buildrequires summary
-# fedora-binaries.tsv: name source version arch
+# fedora-binaries.tsv: name source version arch requires
 # fedora-provides.tsv: provide-or-file binary
 use strict; use warnings;
 use FindBin;
@@ -31,12 +31,13 @@ sub primary($$) {
         elsif ($in && m{<rpm:entry name="([^"]+)"}) { push @{$p{$in}}, $1 }
         elsif (m{^    <file(?: type="dir")?>([^<]+)</file>}) { push @{$p{provides}}, $1 }
         elsif (m{^</package>}) {
+            next if $p{arch} eq 'i686'; # multilib copies in the x86_64 tree
             s/&amp;/&/g, s/&lt;/</g, s/&gt;/>/g, s/&quot;/"/g, s/&apos;/'/g for grep { defined } $p{url}, $p{summary}, @{$p{requires} // []}, @{$p{provides} // []};
             if ($issrc) {
                 my %seen; my @br = grep { !/^rpmlib\(/ && !$seen{$_}++ } @{$p{requires} // []};
                 push @src, [$p{name}, $p{ver}, $p{url} // '', $p{size} // 0, join(',', @br), $p{summary} // ''];
             } else {
-                push @bin, [$p{name}, $p{source} // '', $p{ver}, $p{arch}];
+                my %rs; push @bin, [$p{name}, $p{source} // '', $p{ver}, $p{arch}, join(',', grep { !/^rpmlib\(/ && !$rs{$_}++ } @{$p{requires} // []})];
                 my %seen; push @prov, map { [$_, $p{name}] } grep { !$seen{$_}++ } $p{name}, @{$p{provides} // []};
             }
         }

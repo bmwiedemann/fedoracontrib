@@ -1,0 +1,9 @@
+# Fedora source name regex<TAB>ecosystem; skipped by candidates unless ecosystems=NAME,...
+# openSUSE vendors these into the applications, or packages them in its own way outside Factory
+^rust-	rust
+^golang-	go
+^R-	R
+^ghc-	haskell
+^nodejs-	node
+^mingw-	mingw
+^texlive	tex
