@@ -1,9 +1,11 @@
 #!/usr/bin/perl
 # SPDX-License-Identifier: GPL-2.0-or-later
-# usage: [ready=1] [limit=N] [maxsize=BYTES] [ecosystems=rust,go] candidates
+# usage: [ready=1] [limit=N] [maxsize=BYTES] [ecosystems=rust,go] [devel=1] candidates
+# devel=1 also proposes sources openSUSE has only in a devel project (have-devel)
 # ranks Fedora sources openSUSE lacks by how many other Fedora sources need them (build or run),
 # and lists their BuildRequires (and run: Requires) that neither openSUSE nor we provide
-# writes out/candidates.tsv: rdeps source version srpmsize nunresolved unresolved summary
+# writes out/candidates.tsv: rdeps rdepsall source version srpmsize nunresolved unresolved summary
+# rdeps counts only the sources needing it that openSUSE lacks too (what it unblocks here), rdepsall all of them
 # and out/unresolved.tsv: dependency, number of candidates needing it, Fedora source providing it
 use strict; use warnings;
 use FindBin;
@@ -18,9 +20,10 @@ mkdir $out;
 my %eco = map { $_ => 1 } split /,/, $ENV{ecosystems} // '';
 my $maxsize = $ENV{maxsize} // 0;
 sub lines($) { my $f = "$top/$_[0]"; open(my $h, '<', $f) or die "$f: $!"; map { chomp; $_ } grep { !/^#/ && /\S/ } <$h> }
+sub pairs($) { map { my ($k, $v, @x) = split /\t/; die "$_[0]: need KEY<TAB>VALUE: $_\n" if !defined $v || @x; ($k => $v) } lines($_[0]) }
 my @block = map { qr/$_/ } lines('exceptions/blocklist');
 my @ecos = map { my ($re, $e) = split /\t/; [qr/$re/, $e] } lines('exceptions/ecosystems');
-my %brmap = map { split /\t/ } lines('exceptions/brmap'); # Fedora dependency -> openSUSE one, or - when not needed
+my %brmap = pairs('exceptions/brmap'); # Fedora dependency -> openSUSE one, or - when not needed
 
 my %status; tsv::read_tsv("$cache/match.tsv", sub { $status{$_[0]} = $_[1] });
 my %known; # dependency names openSUSE provides
@@ -38,8 +41,9 @@ tsv::read_tsv("$cache/fedora-provides.tsv", sub {
 my %kw = map { $_ => 1 } qw(and or if else with without unless);
 sub names($) {
     my $d = shift;
-    return $d unless $d =~ /^\(/;
-    my %s; return grep { !$kw{$_} && !/^[<>=]+$/ && !/^[\d.:~^-]+$/ && !$s{$_}++ } map { s/^\(+|\)+$//gr } split / /, $d;
+    return $d unless $d =~ s/^\((.*)\)$/$1/;
+    # names keep their own parentheses: python3dist(flit-core), pkgconfig(foo)
+    my %s; return grep { !$kw{$_} && !/^[<>=]+$/ && !/^[\d.:~^+-]/ && !$s{$_}++ } $d =~ /([^\s()]+(?:\([^()]*\))?)/g;
 }
 # a dependency is satisfied when any name in it is (rich deps: the conditional parts are often absent)
 sub ok($) {
@@ -69,8 +73,9 @@ for (@srcrows) { my ($name, $bd) = @$_[0, 4]; for (split /,/, $bd) { my $p = pro
 my (@rows, %want);
 for (@srcrows) {
     my ($name, $ver, $home, $size, $bd, $summary) = @$_;
-    next unless ($status{$name} // '') eq 'missing';
+    next unless ($status{$name} // '') eq 'missing' || ($ENV{devel} && ($status{$name} // '') eq 'have-devel');
     next if grep { $name =~ $_ } @block;
+    next if ($brmap{$name} // '') eq '-'; # not needed on openSUSE (perl-generators ...)
     next if grep { $name =~ $_->[0] && !$eco{$_->[1]} } @ecos;
     next if $maxsize && $size > $maxsize;
     my %seen;
@@ -80,11 +85,12 @@ for (@srcrows) {
     push @unres, map { "run:$_" } grep { !$seen{$_}++ && !m{[(/]|\.so} && !$ownprov{$name}{$_} && !ok($_) && ($status{provider($_)} // 'missing') eq 'missing' } @{$rundeps{$name} // []};
     next if $ENV{ready} && @unres;
     $want{$_ =~ s/^run://r}{$name} = 1 for @unres;
-    push @rows, [scalar keys %{$rdep{$name} // {}}, $name, $ver, $size, scalar @unres, join(',', @unres), $summary];
+    my @rd = keys %{$rdep{$name} // {}};
+    push @rows, [scalar(grep { ($status{$_} // '') =~ /^(missing|ours)$/ } @rd), scalar @rd, $name, $ver, $size, scalar @unres, join(',', @unres), $summary];
 }
-@rows = sort { $b->[0] <=> $a->[0] || $a->[4] <=> $b->[4] || $a->[1] cmp $b->[1] } @rows;
+@rows = sort { $b->[0] <=> $a->[0] || $b->[1] <=> $a->[1] || $a->[5] <=> $b->[5] || $a->[2] cmp $b->[2] } @rows;
 tsv::write_tsv("$out/candidates.tsv", \@rows);
 my @want = sort { $b->[1] <=> $a->[1] || $a->[0] cmp $b->[0] } map { [$_, scalar keys %{$want{$_}}, provider($_)] } keys %want;
 tsv::write_tsv("$out/unresolved.tsv", \@want);
-printf STDERR "%d candidates, %d of them with all dependencies available\n", scalar @rows, scalar grep { !$_->[4] } @rows;
-if (my $n = $ENV{limit}) { printf "%5d %-32s %-20s %3d %s\n", @$_[0, 1, 2, 4], substr($_->[5], 0, 60) for @rows[0 .. ($n > @rows ? $#rows : $n - 1)] }
+printf STDERR "%d candidates, %d of them with all dependencies available\n", scalar @rows, scalar grep { !$_->[5] } @rows;
+if (my $n = $ENV{limit}) { printf "%5d %5d %-32s %-20s %3d %s\n", @$_[0, 1, 2, 3, 5], substr($_->[6], 0, 60) for @rows[0 .. ($n > @rows ? $#rows : $n - 1)] }

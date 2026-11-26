@@ -14,11 +14,19 @@ mkdir -p "$cache"
 die() { echo "${0##*/}: $*" >&2; exit 1; }
 log() { echo "$(date +%T) $*" >&2; }
 
-# gitea_api METHOD PATH [JSON]: call the gitea API with the token from tea's config
-gitea_token() { [ -n "$GITEA_TOKEN" ] || GITEA_TOKEN=$(awk '$1=="token:"{print $2; exit}' ~/.config/tea/config.yml); echo "$GITEA_TOKEN"; }
+# token from $GITEA_TOKEN or tea's config; handed to curl on stdin, so it never shows up in ps
+: ${GITEA_TOKEN:=$(awk '$1=="token:"{print $2; exit}' ~/.config/tea/config.yml 2>/dev/null)}
+# gitea_api METHOD PATH [JSON] [CURLARGS...]: call the gitea API
 gitea_api() {
-    curl -sSf -X "$1" -H "Authorization: token $(gitea_token)" -H 'Content-Type: application/json' \
-        "$gitea/api/v1/$2" ${3:+-d "$3"}
+    [ -n "$GITEA_TOKEN" ] || die "no gitea token: set GITEA_TOKEN or configure tea"
+    local m=$1 p=$2 d=$3; shift 3 2>/dev/null || shift $#
+    printf 'header = "Authorization: token %s"\n' "$GITEA_TOKEN" |
+        curl -sS -K - -X "$m" -H 'Content-Type: application/json' "$gitea/api/v1/$p" ${d:+-d "$d"} "$@"
+}
+# gitea_repo_exists PKG: 0 exists, 1 does not (404), dies on any other answer (auth, network)
+gitea_repo_exists() {
+    local code; code=$(gitea_api GET "repos/$org/$1" '' -o /dev/null -w '%{http_code}') || die "$1: gitea API unreachable"
+    case $code in 200) return 0;; 404) return 1;; *) die "$1: gitea API answered HTTP $code";; esac
 }
 
 # sibling projects whose code and data we reuse
@@ -30,10 +38,14 @@ export PERL5LIB=$debiancontrib/lib${PERL5LIB:+:$PERL5LIB}
 export cache suse
 
 # orgrepos: package repos in $org (skips .profile etc.)
+# fails (instead of returning a partial list) when any page cannot be read
 orgrepos() {
-    local page=1 names
-    while names=$(gitea_api GET "orgs/$org/repos?limit=50&page=$page" | python3 -c 'import json,sys; [print(r["name"]) for r in json.load(sys.stdin)]') && [ -n "$names" ]; do
-        echo "$names"; page=$((page+1))
-    done | grep -v '^\.' | sort
-    [ ${PIPESTATUS[0]} = 0 ] || die "listing $org repos failed"
+    local page=1 names all=
+    while true; do
+        names=$(set -o pipefail; gitea_api GET "orgs/$org/repos?limit=50&page=$page" '' -f |
+            python3 -c 'import json,sys; [print(r["name"]) for r in json.load(sys.stdin)]' 2>/dev/null) || { log "listing $org repos failed (page $page)"; return 1; }
+        [ -n "$names" ] || break
+        all+="$names"$'\n'; page=$((page+1))
+    done
+    printf '%s' "$all" | grep -v '^\.' | sort
 }

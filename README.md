@@ -22,9 +22,12 @@ pushing uses ssh.
 - `rawhide`: Fedora's rawhide, unchanged.
 - `factory`: what OBS builds. Starts as a copy of `rawhide`. Our own fixes are
   committed here; `addpkg` then merges new Fedora commits into it (no
-  force-pushes). On a conflict only `rawhide` is updated and the package is
+  force-pushes; a push fails rather than overwrite a `factory` commit made
+  meanwhile). On a conflict only `rawhide` is updated and the package is
   reported; resolve it by merging `rawhide` into `factory` by hand.
   `git log rawhide..factory` shows our changes.
+- Retired Fedora packages (`dead.package`) are reported and left untouched.
+- `force=1` accepts a rewritten Fedora `rawhide` history; `factory` is never forced.
 
 ## Tracking what exists
 
@@ -39,6 +42,9 @@ debiancontrib.
 - `have-manual`: listed in `exceptions/have` (`-` there means "distinct")
 - `have-name`, `have-norm`: same or renamed source name (python3-, mingw-, php- ...;
   a version suffix only with the same homepage)
+- `have-devel`: such a name match, but only in a devel project, not in
+  Tumbleweed/Slowroll (counts as "have", as in debiancontrib; `candidates devel=1`
+  proposes them anyway)
 - `have-binary`: Fedora's binary package names exist in openSUSE
 - `have-provides`: their pkgconfig(), perl(), python3dist(), soname, /usr/bin ... provides do
 - `have-url`: same homepage, when neither side shares it with other packages
@@ -50,7 +56,8 @@ create a repo for a `have-*` package unless `dup=1`.
 ## Candidates
 
 `candidates` ranks the `missing` Fedora sources by how many other Fedora
-sources need them (BuildRequires or Requires), as Fedora has no popcon. It
+sources need them (BuildRequires or Requires), as Fedora has no popcon:
+first by those openSUSE lacks too (what it unblocks here), then by all. It
 lists BuildRequires that openSUSE (or our own packages) does not provide, and
 explicit runtime Requires on packages openSUSE lacks; auto-generated ones
 (sonames, perl(), python3.Xdist() ...) are ignored since an openSUSE build
@@ -58,8 +65,9 @@ regenerates them. `ready=1` keeps only those with nothing unresolved.
 
 - `exceptions/ecosystems`: name patterns skipped unless `ecosystems=rust,go,...`
 - `exceptions/blocklist`: Fedora infrastructure and packaging plumbing
-- `exceptions/brmap`: Fedora dependency -> openSUSE name (or `-`)
+- `exceptions/brmap`: Fedora dependency -> openSUSE name, or `-` for "not needed"
+  (such packages are never candidates themselves)
 - `out/unresolved.tsv`: most wanted unresolved dependencies, to extend brmap
 
-The biggest blocker is `pyproject-rpm-macros` (1110 candidates): openSUSE's
+The biggest blocker is `pyproject-rpm-macros` (about 1100 candidates): openSUSE's
 python-rpm-macros lacks Fedora's %pyproject_buildrequires/%pyproject_save_files.

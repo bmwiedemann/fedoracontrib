@@ -1,70 +1,80 @@
 #!/bin/bash
 # SPDX-License-Identifier: GPL-2.0-or-later
-# usage: [commit=1] [force=1] addpkg PKG...  - mirror Fedora dist-git PKG into $gitea/$org/PKG
+# usage: [commit=1] [force=1] [dup=1] addpkg PKG...  - mirror Fedora dist-git PKG into $gitea/$org/PKG
 # Fedora's $fedorabranch (rawhide) is pushed unchanged as $fedorabranch.
 # $branch (factory) is what OBS builds: it starts as a copy of rawhide, and when it has
 # our own commits on top, new Fedora commits are merged into it. On a merge conflict
 # only rawhide is updated, factory is left as is, and the exit code is 1.
-# commit=0 (default) only fetches and prints what would be done; force=1 allows non-fast-forward pushes;
-# dup=1 creates a repo even when match says openSUSE already has the package
+# Packages Fedora retired (dead.package) are not touched and reported (exit code 1).
+# commit=0 (default) only fetches and prints what would be done
+# force=1: accept a rewritten Fedora rawhide history (factory is never force-pushed)
+# dup=1: create a repo even when match says openSUSE already has the package
 . "$(dirname "$0")/lib.sh"
 : ${force:=0} ${dup:=0}
 [ $# -gt 0 ] || die "usage: addpkg PKG..."
 rc=0
+fail() { log "$pkg: $*"; rc=1; }
 for pkg in "$@"; do
-    [[ $pkg =~ ^[A-Za-z0-9_.-]+$ ]] || { log "$pkg: name not valid for gitea, skipped"; rc=1; continue; }
-    st=$(awk -F'\t' -v k="$pkg" '$1 == k { print $2 " " $3 }' $cache/match.tsv 2>/dev/null)
+    [[ $pkg =~ ^[A-Za-z0-9][A-Za-z0-9_.-]*$ ]] || { fail "name not valid for gitea, skipped"; continue; }
+    if gitea_repo_exists "$pkg"; then exists=1; else exists=0; fi
+    st=$(awk -F'\t' -v k="$pkg" '$1 == k { print $2 " " $3 }' "$cache/match.tsv" 2>/dev/null)
     case "$st" in
-        have-*) if [ "$dup" != 1 ] && ! gitea_api GET repos/$org/$pkg >/dev/null 2>&1; then
-                    log "$pkg: openSUSE already has it ($st), use dup=1"; continue
-                fi ;;
-        '') [ -e $cache/match.tsv ] && log "$pkg: not a Fedora rawhide source in $cache/match.tsv" ;;
+        have-*) if [ "$dup" != 1 ] && [ $exists = 0 ]; then log "$pkg: openSUSE already has it ($st), use dup=1"; continue; fi ;;
+        '') [ -e "$cache/match.tsv" ] && log "$pkg: not a Fedora rawhide source in $cache/match.tsv (retired?)" ;;
     esac
     g=$cache/git/$pkg.git
-    if [ -d $g ]; then
-        git -C $g fetch -q origin "+refs/heads/$fedorabranch:refs/heads/$fedorabranch" || die "$pkg: fetch failed"
+    if [ -d "$g" ]; then
+        git -C "$g" fetch -q origin "+refs/heads/$fedorabranch:refs/heads/$fedorabranch" || { fail "fetch from $fedora failed"; continue; }
     else
-        git clone -q --bare --single-branch -b $fedorabranch $fedora/$pkg.git $g || die "$pkg: clone from $fedora failed"
+        git clone -q --bare --single-branch -b "$fedorabranch" "$fedora/$pkg.git" "$g" || { fail "clone from $fedora failed"; continue; }
     fi
-    up=$(git -C $g rev-parse $fedorabranch)
-    if gitea_api GET repos/$org/$pkg >/dev/null 2>&1; then exists=1; else exists=0; fi
-    # current state of our repo: refs/obs/{rawhide,factory}
-    git -C $g for-each-ref --format='delete %(refname)' refs/obs/ | git -C $g update-ref --stdin
-    if [ $exists = 1 ]; then
-        git -C $g fetch -q $gitea/$org/$pkg.git "+refs/heads/*:refs/obs/*" || die "$pkg: fetch from $org/$pkg failed"
-    fi
-    ours=$(git -C $g rev-parse -q --verify refs/obs/$branch)
+    up=$(git -C "$g" rev-parse "refs/heads/$fedorabranch")
     s=${up:0:7}
+    if git -C "$g" cat-file -e "$up:dead.package" 2>/dev/null; then
+        fail "retired in Fedora $fedorabranch ($s: dead.package), not synced"; continue
+    fi
+    # current state of our repo: refs/obs/{rawhide,factory}
+    git -C "$g" for-each-ref --format='delete %(refname)' refs/obs/ | git -C "$g" update-ref --stdin
+    if [ $exists = 1 ]; then
+        git -C "$g" fetch -q "$gitea/$org/$pkg.git" "+refs/heads/*:refs/obs/*" || { fail "fetch from $org/$pkg failed"; continue; }
+    fi
+    ours=$(git -C "$g" rev-parse -q --verify "refs/obs/$branch")
     # decide the new factory head
     if [ -z "$ours" ]; then
         new=$up what="$branch: new at $s"
-    elif git -C $g merge-base --is-ancestor $up $ours; then
+    elif git -C "$g" merge-base --is-ancestor "$up" "$ours"; then
         new=$ours what="$branch: already contains $fedorabranch $s"
-    elif git -C $g merge-base --is-ancestor $ours $up; then
+    elif git -C "$g" merge-base --is-ancestor "$ours" "$up"; then
         new=$up what="$branch: fast-forward ${ours:0:7} -> $s"
-    elif tree=$(git -C $g merge-tree --write-tree --name-only $ours $up); then
-        new=$(git -C $g commit-tree $tree -p $ours -p $up -m "Merge Fedora $fedorabranch $s into $branch") || die "$pkg: commit-tree failed"
+    elif tree=$(git -C "$g" merge-tree --write-tree --name-only "$ours" "$up"); then
+        new=$(git -C "$g" commit-tree "$tree" -p "$ours" -p "$up" -m "Merge Fedora $fedorabranch $s into $branch") || { fail "commit-tree failed"; continue; }
         what="$branch: merge $fedorabranch $s into ${ours:0:7} -> ${new:0:7}"
     else # still push rawhide, so the conflict can be resolved from the gitea repo
         new=$ours what="$branch: CONFLICT merging $fedorabranch $s into ${ours:0:7}: $(echo "$tree" | sed '1d;/^$/,$d' | tr '\n' ' ')- resolve by hand"
         rc=1
     fi
-    refspecs=()
-    [ "$(git -C $g rev-parse -q --verify refs/obs/$fedorabranch)" = "$up" ] || refspecs+=($up:refs/heads/$fedorabranch)
-    [ "$new" = "$ours" ] || refspecs+=($new:refs/heads/$branch)
+    refspecs=() todo=()
+    if [ "$(git -C "$g" rev-parse -q --verify "refs/obs/$fedorabranch")" != "$up" ]; then
+        p=; [ "$force" = 1 ] && p=+
+        refspecs+=("$p$up:refs/heads/$fedorabranch"); todo+=("$fedorabranch $s")
+    fi
+    [ "$new" = "$ours" ] || refspecs+=("$new:refs/heads/$branch")
+    [ "$new" = "$ours" ] && [[ $what != *CONFLICT* ]] || todo+=("$what")
     if [ ${#refspecs[@]} = 0 ]; then log "$pkg: nothing to push ($what)"; continue; fi
+    msg=$(printf '%s, ' "${todo[@]}"); msg=${msg%, }
     if [ "$commit" != 1 ]; then
-        log "$pkg: would $([ $exists = 1 ] || echo 'create repo, ')push $fedorabranch $s, $what; commit=1 to send"
+        log "$pkg: would $([ $exists = 1 ] || echo 'create repo, ')push $msg; commit=1 to send"
         continue
     fi
     if [ $exists = 0 ]; then
-        gitea_api POST orgs/$org/repos "{\"name\":\"$pkg\",\"default_branch\":\"$branch\",\"description\":\"Fedora package $pkg from $fedora/$pkg\"}" >/dev/null \
-            || die "$pkg: creating $org/$pkg failed"
+        gitea_api POST "orgs/$org/repos" "{\"name\":\"$pkg\",\"default_branch\":\"$branch\",\"description\":\"Fedora package $pkg from $fedora/$pkg\"}" -f -o /dev/null \
+            || { fail "creating $org/$pkg failed"; continue; }
         log "$pkg: created $gitea/$org/$pkg"
     fi
-    pf=; [ "$force" = 1 ] && pf=--force
-    git -C $g push -q --atomic $pf $giteassh:$org/$pkg.git "${refspecs[@]}" 2>&1 | grep -Ev "^remote: (Hook |Running hook|Create a new pull request| +https:.*/pulls/new/| *$)" \
-        ; [ ${PIPESTATUS[0]} = 0 ] || { log "$pkg: push failed (force=1 for non-fast-forward)"; rc=1; continue; }
-    log "$pkg: pushed $fedorabranch $s, $what"
+    # the lease makes the push fail if someone pushed to factory since our fetch, instead of losing that commit
+    git -C "$g" push -q --atomic --force-with-lease="refs/heads/$branch:$ours" "$giteassh:$org/$pkg.git" "${refspecs[@]}" 2>&1 |
+        grep -Ev "^remote: (Hook |Running hook|Create a new pull request| +https:.*/pulls/new/| *$)"
+    [ ${PIPESTATUS[0]} = 0 ] || { fail "push failed (factory changed meanwhile? rewritten rawhide needs force=1)"; continue; }
+    log "$pkg: pushed $msg"
 done
 exit $rc

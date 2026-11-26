@@ -2,7 +2,8 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 # usage: match  - decide for every Fedora source whether openSUSE already has an equivalent, or we do
 # writes cache/match.tsv (source, status, evidence) and out/match-audit.tsv for the weaker matches
-# status: ours (in $org), have-manual, have-name, have-norm, have-binary, have-provides, have-url, missing
+# status: ours (in $org), have-manual, have-name, have-norm, have-devel (name/norm match only in a devel project,
+# not in Tumbleweed/Slowroll), have-binary, have-provides, have-url, missing
 use strict; use warnings;
 use FindBin;
 BEGIN { unshift @INC, ($ENV{debiancontrib} // "$ENV{HOME}/git/debiancontrib") . "/lib" }
@@ -37,7 +38,7 @@ tsv::read_tsv("$cache/fedora-provides.tsv", sub { push @{$fprov{$_[1]}}, $_[0] i
 sub norm($$) {
     my ($n, $home) = (lc $_[0], norm_url($_[1])); my %c;
     for ($n =~ tr/_/-/r, $n =~ s/^python3-/python-/r, $n =~ s/^mingw-/mingw64-/r, $n =~ s/^php-/php8-/r,
-         $n =~ s/^golang-//r, $n =~ s/^nodejs-//r, $n =~ s/^gap-pkg-/gap-/r) { $c{$_} = 1 if $_ ne $n }
+         $n =~ s/^gap-pkg-/gap-/r) { $c{$_} = 1 if $_ ne $n }
     my $v = $n =~ s/^(.+?)-?\d+(\.\d+)*$/$1/r;
     $c{$v} = 1 if $v ne $n && $src{$v} && length $home && $surl{$v} eq $home;
     return grep { $src{$_} } sort keys %c;
@@ -47,11 +48,12 @@ sub bnorm($) { my $n = lc shift; grep { $provlc{$_} } $n, $n =~ s/^hunspell-/mys
 
 my %furl; tsv::read_tsv("$cache/fedora-sources.tsv", sub { $furl{norm_url($_[2])}++ if length $_[2] });
 my %ours = map { chomp; $_ => 1 } do { open(my $h, '<', "$cache/ours.txt") or die "$cache/ours.txt: $! (run fetchindex)"; <$h> };
-my %have = map { chomp; split /\t/ } grep { !/^#/ && /\S/ } do { open(my $h, '<', "$top/exceptions/have") or die; <$h> };
+my %have = map { chomp; my ($k, $v, @x) = split /\t/; die "exceptions/have: need SOURCE<TAB>PACKAGE: $_\n" if !defined $v || @x; ($k => $v) }
+    grep { !/^#/ && /\S/ } do { open(my $h, '<', "$top/exceptions/have") or die; <$h> };
 my (@res, @audit, %count);
 tsv::read_tsv("$cache/fedora-sources.tsv", sub {
     my ($name, $ver, $home) = @_;
-    my ($status, $ev);
+    my ($status, $ev, $origins);
     my @b = grep { !/-(doc|docs|devel|static|common|data|libs|tests|examples|help|langpack-.*)$/ } @{$fbins{$name} // []};
     @b = @{$fbins{$name} // []} unless @b;
     my %bhit = map { my @x = bnorm($_); @x ? ($_ => $provlc{$x[0]}) : () } @b;
@@ -67,8 +69,8 @@ tsv::read_tsv("$cache/fedora-sources.tsv", sub {
     my @phit = map { @{$chit{$_}} } @okc;
     if ($have{$name} && $have{$name} eq '-') { ($status, $ev) = ('missing', 'distinct (exceptions/have)') }
     elsif ($have{$name}) { ($status, $ev) = ('have-manual', $have{$name}) }
-    elsif ($src{lc $name}) { ($status, $ev) = ('have-name', join(' ', @{$src{lc $name}})) }
-    elsif (my @n = norm($name, $home)) { ($status, $ev) = ('have-norm', "$n[0] @{$src{$n[0]}}") }
+    elsif ($src{lc $name}) { ($status, $ev, $origins) = ('have-name', join(' ', @{$src{lc $name}}), $src{lc $name}) }
+    elsif (my @n = norm($name, $home)) { ($status, $ev, $origins) = ('have-norm', "$n[0] @{$src{$n[0]}}", $src{$n[0]}) }
     elsif (@hit && (@hit * 2 >= @b || grep { $_ eq $name } @hit)) {
         my %s; $s{susesrc($bhit{$_})}++ for @hit;
         ($status, $ev) = ('have-binary', join(',', sort keys %s) . " for " . scalar(@hit) . "/" . scalar(@b) . " binaries");
@@ -82,6 +84,7 @@ tsv::read_tsv("$cache/fedora-sources.tsv", sub {
     elsif (length $home && $url{norm_url($home)} && $furl{norm_url($home)} == 1 && keys %{{ map { lc($_) => 1 } @{$url{norm_url($home)}} }} == 1) { ($status, $ev) = ('have-url', "$home = $url{norm_url($home)}[0]") }
     elsif (@hit || @fphit) { ($status, $ev) = ('missing', "weak: " . join(' ', @hit, @fphit[0 .. ($#fphit > 2 ? 2 : $#fphit)])) }
     else { ($status, $ev) = ('missing', '') }
+    $status = 'have-devel' if $origins && !grep { !/^devel:/ } @$origins;
     if ($ours{$name}) {
         print STDERR "possible duplicate in contrib-fedora: $name $status $ev\n" if $status =~ /^have-/;
         ($status, $ev) = ('ours', $status eq 'missing' ? '' : "$status $ev");

@@ -15,7 +15,7 @@ my (@src, @bin, @prov);
 # primary.xml: one package per block, createrepo writes one tag per line (as in debiancontrib's indexsuse)
 sub primary($$) {
     my ($file, $issrc) = @_;
-    open(my $fh, "zstd -dc $file |") or die "$file: $!";
+    open(my $fh, '-|', 'zstd', '-dc', $file) or die "$file: $!";
     my (%p, $in);
     while (<$fh>) {
         if (m{^<package type=}) { %p = (); $in = '' }
@@ -32,7 +32,7 @@ sub primary($$) {
         elsif (m{^    <file(?: type="dir")?>([^<]+)</file>}) { push @{$p{provides}}, $1 }
         elsif (m{^</package>}) {
             next if $p{arch} eq 'i686'; # multilib copies in the x86_64 tree
-            s/&amp;/&/g, s/&lt;/</g, s/&gt;/>/g, s/&quot;/"/g, s/&apos;/'/g for grep { defined } $p{url}, $p{summary}, @{$p{requires} // []}, @{$p{provides} // []};
+            s/&lt;/</g, s/&gt;/>/g, s/&quot;/"/g, s/&apos;/'/g, s/&amp;/&/g for grep { defined } $p{url}, $p{summary}, @{$p{requires} // []}, @{$p{provides} // []};
             if ($issrc) {
                 my %seen; my @br = grep { !/^rpmlib\(/ && !$seen{$_}++ } @{$p{requires} // []};
                 push @src, [$p{name}, $p{ver}, $p{url} // '', $p{size} // 0, join(',', @br), $p{summary} // ''];

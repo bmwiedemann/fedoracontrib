@@ -6,9 +6,10 @@
 set -o pipefail
 for t in source/tree x86_64/os; do
     d=$cache/fedora/${t%%/*}; mkdir -p $d
-    (cd $d && "$susepkginfo/getprimary" $fedoramirror/$t/ 2>/dev/null) || die "fetching $t failed"
+    (cd $d && "$susepkginfo/getprimary" $fedoramirror/$t/ > getprimary.log 2>&1) || { cat $d/getprimary.log >&2; die "fetching $t failed"; }
     find $d -name '*-primary.xml.*' -links 1 -delete # superseded downloads (primary.xml.* is a hardlink to the current one)
 done
-orgrepos > $cache/ours.txt.new && mv $cache/ours.txt.new $cache/ours.txt
+orgrepos > $cache/ours.txt.new || die "cannot list $org repos, keeping old $cache/ours.txt"
+mv $cache/ours.txt.new $cache/ours.txt
 for f in sources provides; do [ -e "$suse/suse-$f.tsv" ] || die "missing $suse/suse-$f.tsv: run fetchindex + indexsuse in $debiancontrib"; done
 log "fetchindex done: $(wc -l < $cache/ours.txt) repos in $org; openSUSE index from $(date -r $suse/suse-sources.tsv +%F)"
