@@ -85,6 +85,11 @@ skips it (`localrepos` in lib.sh). After adding to brmap, run
 specs do not require it, so the project config has to install it in every
 build (`Support: fedora-rpm-macros`).
 
+The project config lives in `prjconf` here; `commit=1 ./pushprjconf` puts it into
+`contrib-fedora/.profile` as `_config`. Macros that OBS needs while parsing a spec
+(`Release:`, BuildRequires: `%python3_pkgversion`, `%autorelease`) must be there,
+since OBS expands them before anything is installed.
+
 - `out/unresolved.tsv`: most wanted unresolved dependencies, to extend brmap
 
 The biggest blocker is `pyproject-rpm-macros` (about 1100 candidates): openSUSE's

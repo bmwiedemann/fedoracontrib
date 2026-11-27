@@ -1,0 +1,19 @@
+# OBS project config for git:contrib-fedora:-profile:factory
+# (kept in fedoracontrib; pushprjconf puts it into contrib-fedora/.profile as _config)
+
+# Fedora specs use macros from Fedora's redhat-rpm-config without requiring a package
+# for them: fedora-compat's fedora-rpm-macros provides the ones openSUSE lacks
+Support: fedora-rpm-macros
+# in Fedora's default buildroot, which specs rely on without BuildRequires
+Support: unzip
+# openSUSE policy checks (sysconfig, fillup ...) do not apply to Fedora packaging
+Support: !rpmlint-Factory !rpmlint-mini !rpmlint-Factory-strict
+
+# macros needed while OBS parses specs (Release, BuildRequires); others go to exceptions/macros
+Macros:
+%python3_pkgversion 3
+# rpmautospec fallbacks, as Fedora's rpmautospec-rpm-macros define them without the git history
+%autorelease(e:s:pb:n) %{?-p:0.}%{lua:print(rpm.expand("%{?-b*}%{!?-b:1}"))}%{!?-n:%{?dist}}%{?-e:.%{-e*}}%{?-s:.%{-s*}}
+%autochangelog * Thu Jan 01 1970 contrib-fedora <contrib-fedora@src.opensuse.org> - %{version}-%{release}\
+- see the Fedora git history of this package
+:Macros
