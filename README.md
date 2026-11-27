@@ -80,6 +80,11 @@ it uses. `pushcompat` keeps it in the `contrib-fedora/fedora-compat` repo
 skips it (`localrepos` in lib.sh). After adding to brmap, run
 `commit=1 ./pushcompat`. `candidates` already counts brmap names as available.
 
+`exceptions/macros` holds rpm macros Fedora defines and openSUSE lacks
+(`%_pkgdocdir` ...); they go into the `fedora-rpm-macros` subpackage. Fedora
+specs do not require it, so the project config has to install it in every
+build (`Support: fedora-rpm-macros`).
+
 - `out/unresolved.tsv`: most wanted unresolved dependencies, to extend brmap
 
 The biggest blocker is `pyproject-rpm-macros` (about 1100 candidates): openSUSE's

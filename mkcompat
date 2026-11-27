@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 # usage: mkcompat DIR  - write DIR/fedora-compat.spec from exceptions/brmap: one fileless
 # subpackage per Fedora dependency name, providing it and requiring the openSUSE package(s)
-# (none for -). The version only changes when the content does.
+# (none for -), and fedora-rpm-macros from exceptions/macros. The version only changes when the content does.
 use strict; use warnings;
 use FindBin;
 use POSIX qw(strftime);
@@ -19,6 +19,9 @@ while (<$m>) {
     die "exceptions/brmap: need KEY<TAB>VALUE: $_\n" if !defined $to || @x;
     push @map, [$from, $to eq '-' ? [] : [split /,/, $to]];
 }
+my @macros = do { open(my $h, '<', "$top/exceptions/macros") or die "exceptions/macros: $!\n"; map { chomp; $_ } grep { !/^#/ && /\S/ } <$h> };
+die "exceptions/macros: a line does not start with %: $_\n" for grep { !/^%\w+/ } @macros;
+my $macros = join("\n", @macros) =~ s/%/%%/gr; # literal in the spec, expanded only when used
 my %seen;
 my $stanzas = join("\n", map {
     my ($n, $targets) = @$_;
@@ -67,13 +70,30 @@ Fileless packages that map Fedora package and dependency names, as used in
 BuildRequires of Fedora spec files, to the openSUSE packages providing the
 same content.
 
+%package -n fedora-rpm-macros
+Summary:        Fedora rpm macros that openSUSE lacks
+
+%description -n fedora-rpm-macros
+rpm macros defined by Fedora's redhat-rpm-config that Fedora spec files use
+and openSUSE does not define, such as %%_pkgdocdir.
+
 @MAPPINGS@
+%install
+mkdir -p %{buildroot}%{_rpmmacrodir}
+cat > %{buildroot}%{_rpmmacrodir}/macros.fedora-compat <<'FEDORA_MACROS'
+@MACROS@
+FEDORA_MACROS
+
 %files
+
+%files -n fedora-rpm-macros
+%{_rpmmacrodir}/macros.fedora-compat
 
 %changelog
 EOF
 $tmpl =~ s/\@YEAR\@/strftime('%Y', gmtime)/e;
 $tmpl =~ s/\@MAPPINGS\@/$stanzas/;
+$tmpl =~ s/\@MACROS\@/$macros/;
 
 # keep the version unless the content changed (as debiancontrib's mkcompat)
 my $file = "$dir/fedora-compat.spec";
