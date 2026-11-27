@@ -3,6 +3,7 @@
 # usage: [commit=1] updateall  - run addpkg for every repo in $gitea/$org (except .profile etc.)
 . "$(dirname "$0")/lib.sh"
 pkgs=($(orgrepos)) || exit 1
+pkgs=($(printf '%s\n' "${pkgs[@]}" | grep -vxF -f <(tr ' ' '\n' <<< "$localrepos")))
 log "${#pkgs[@]} packages in $org"
 rc=0
 for pkg in "${pkgs[@]}"; do "$top/addpkg" "$pkg" || rc=1; done # one failure must not stop the rest

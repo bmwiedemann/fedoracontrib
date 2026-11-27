@@ -11,6 +11,7 @@ every repo automatically).
     ready=1 limit=30 ./candidates # best next packages
     ./addpkg sl                # dry run
     commit=1 ./addpkg sl cowsay
+    commit=1 ./pushcompat      # regenerate + push fedora-compat from exceptions/brmap
     commit=1 ./updateall       # sync all repos in the org
     commit=1 ./update          # regular maintenance (cron): all of the above + updateall
 
@@ -67,6 +68,18 @@ regenerates them. `ready=1` keeps only those with nothing unresolved.
 - `exceptions/blocklist`: Fedora infrastructure and packaging plumbing
 - `exceptions/brmap`: Fedora dependency -> openSUSE name, or `-` for "not needed"
   (such packages are never candidates themselves)
+
+## fedora-compat
+
+Fedora specs build-require names openSUSE does not have (`perl-interpreter`,
+`perl-generators`, `ninja-build` ...). `mkcompat` turns `exceptions/brmap` into
+`fedora-compat.spec`: one fileless subpackage per name that provides it and
+requires the openSUSE package (nothing for `-`), so a build only pulls in what
+it uses. `pushcompat` keeps it in the `contrib-fedora/fedora-compat` repo
+(`factory` branch), which OBS builds like the other packages; `updateall`
+skips it (`localrepos` in lib.sh). After adding to brmap, run
+`commit=1 ./pushcompat`. `candidates` already counts brmap names as available.
+
 - `out/unresolved.tsv`: most wanted unresolved dependencies, to extend brmap
 
 The biggest blocker is `pyproject-rpm-macros` (about 1100 candidates): openSUSE's

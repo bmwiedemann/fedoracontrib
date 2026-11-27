@@ -9,6 +9,7 @@ top=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 : ${branch:=factory}
 : ${cache:=$top/cache}
 : ${commit:=0} # commit=1 lets scripts write to $gitea
+: ${localrepos:=fedora-compat} # repos in $org that are ours, not mirrored from Fedora
 mkdir -p "$cache"
 
 die() { echo "${0##*/}: $*" >&2; exit 1; }
