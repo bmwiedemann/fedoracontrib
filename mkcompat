@@ -25,7 +25,7 @@ my $macros = join("\n", @macros) =~ s/%/%%/gr; # literal in the spec, expanded o
 my %seen;
 my $stanzas = join("\n", map {
     my ($n, $targets) = @$_;
-    (my $sub = $n) =~ s/[^A-Za-z0-9._+-]+/-/g; $sub =~ s/-+$//;
+    (my $sub = $n) =~ s/[^A-Za-z0-9._+-]+/-/g; $sub =~ s/^-+|-+$//g;
     die "exceptions/brmap: $n and another name both become fedora-compat-$sub\n" if $seen{$sub}++;
     join("\n", "%package -n fedora-compat-$sub",
         "Summary:        Fedora compatibility: $n -> " . (@$targets ? join(' ', @$targets) : 'not needed on openSUSE'),

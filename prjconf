@@ -13,6 +13,8 @@ Support: !post-build-checks
 
 # macros needed while OBS parses specs (Release, BuildRequires); others go to exceptions/macros
 Macros:
+# Fedora rawhide: specs branch on the fedora macro; without it they take paths for old releases (python2 ...)
+%fedora 46
 %python3_pkgversion 3
 # rpmautospec fallbacks, like Fedora's rpmautospec-rpm-macros without the git history (rpm rejects 1970 dates)
 %autorelease(e:s:pb:n) %{?-p:0.}%{lua:print(rpm.expand("%{?-b*}%{!?-b:1}"))}%{!?-n:%{?dist}}%{?-e:.%{-e*}}%{?-s:.%{-s*}}

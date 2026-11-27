@@ -34,3 +34,4 @@ libpq-devel	postgresql-devel
 mariadb-connector-c-devel	libmariadb-devel
 gcc-gnat	gcc-ada
 man-db	man
+/bin/perl	perl
