@@ -8,12 +8,14 @@ Support: fedora-rpm-macros
 Support: unzip
 # openSUSE policy checks (sysconfig, fillup ...) do not apply to Fedora packaging
 Support: !rpmlint-Factory !rpmlint-mini !rpmlint-Factory-strict
+# openSUSE post-build policy checks (e.g. directories not owned by an installed package)
+Support: !post-build-checks
 
 # macros needed while OBS parses specs (Release, BuildRequires); others go to exceptions/macros
 Macros:
 %python3_pkgversion 3
-# rpmautospec fallbacks, as Fedora's rpmautospec-rpm-macros define them without the git history
+# rpmautospec fallbacks, like Fedora's rpmautospec-rpm-macros without the git history (rpm rejects 1970 dates)
 %autorelease(e:s:pb:n) %{?-p:0.}%{lua:print(rpm.expand("%{?-b*}%{!?-b:1}"))}%{!?-n:%{?dist}}%{?-e:.%{-e*}}%{?-s:.%{-s*}}
-%autochangelog * Thu Jan 01 1970 contrib-fedora <contrib-fedora@src.opensuse.org> - %{version}-%{release}\
+%autochangelog * Sat Jan 01 2000 contrib-fedora <contrib-fedora@src.opensuse.org> - %{version}-%{release}\
 - see the Fedora git history of this package
 :Macros

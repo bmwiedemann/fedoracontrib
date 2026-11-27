@@ -2,3 +2,13 @@
 # fedora-compat's fedora-rpm-macros subpackage as %{_rpmmacrodir}/macros.fedora-compat
 # (one macro per line, as in an rpm macros file)
 %_pkgdocdir %{_docdir}/%{name}
+%python3 %{__python3}
+# Fedora's %pytest runs pytest on the installed buildroot; openSUSE's only works in its
+# multi-flavor %python_expand loops (this file sorts after macros.python_all, so it wins)
+%__pytest /usr/bin/pytest
+%pytest %{expand:\\\
+  PATH="%{buildroot}%{_bindir}:$PATH"\\\
+  PYTHONPATH="${PYTHONPATH:-%{buildroot}%{python3_sitearch}:%{buildroot}%{python3_sitelib}}"\\\
+  PYTHONDONTWRITEBYTECODE=1\\\
+  %{?__pytest_addopts:PYTEST_ADDOPTS="${PYTEST_ADDOPTS:-} %{__pytest_addopts}"}\\\
+  %__pytest}

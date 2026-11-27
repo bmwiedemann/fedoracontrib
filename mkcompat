@@ -20,7 +20,7 @@ while (<$m>) {
     push @map, [$from, $to eq '-' ? [] : [split /,/, $to]];
 }
 my @macros = do { open(my $h, '<', "$top/exceptions/macros") or die "exceptions/macros: $!\n"; map { chomp; $_ } grep { !/^#/ && /\S/ } <$h> };
-die "exceptions/macros: a line does not start with %: $_\n" for grep { !/^%\w+/ } @macros;
+die "exceptions/macros: a line neither starts with % nor continues one: $_\n" for grep { !/^%\w+/ && !/^\s/ } @macros;
 my $macros = join("\n", @macros) =~ s/%/%%/gr; # literal in the spec, expanded only when used
 my %seen;
 my $stanzas = join("\n", map {
@@ -82,14 +82,14 @@ and openSUSE does not define, such as %%_pkgdocdir.
 @MAPPINGS@
 %install
 mkdir -p %{buildroot}%{_rpmmacrodir}
-cat > %{buildroot}%{_rpmmacrodir}/macros.fedora-compat <<'FEDORA_MACROS'
+cat > %{buildroot}%{_rpmmacrodir}/macros.zz-fedora-compat <<'FEDORA_MACROS'
 @MACROS@
 FEDORA_MACROS
 
 %files
 
 %files -n fedora-rpm-macros
-%{_rpmmacrodir}/macros.fedora-compat
+%{_rpmmacrodir}/macros.zz-fedora-compat
 
 %changelog
 EOF
