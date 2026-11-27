@@ -64,6 +64,8 @@ Summary:        Fedora package name mappings for contrib-fedora
 License:        GPL-2.0-or-later
 URL:            https://src.opensuse.org/contrib-fedora/fedora-compat
 BuildArch:      noarch
+# the project config installs fedora-rpm-macros everywhere (Support:), but this builds it
+#!BuildIgnore:  fedora-rpm-macros
 
 %description
 Fileless packages that map Fedora package and dependency names, as used in
