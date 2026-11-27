@@ -14,3 +14,9 @@ qt6	qt6-base
 qt5	libqt5-qtbase
 docbook-style-xsl	docbook-xsl
 docbook5-style-xsl	docbook-xsl
+python-dns	python-dnspython
+wxGTK	wxWidgets-3_2
+chkconfig	update-alternatives
+perl-Filter	perl
+python3-docs	python315-documentation
+vagrant	vagrant

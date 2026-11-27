@@ -23,6 +23,8 @@ tsv::read_tsv("$suse/suse-sources.tsv", sub { push @{$src{lc $_[0]}}, $_[3]; $su
 tsv::read_tsv("$suse/suse-binaries.tsv", sub { $binsrc{$_[0]} //= $_[1] || $_[0] });
 tsv::read_tsv("$suse/suse-provides.tsv", sub { $prov{$_[0]} //= $_[1] unless $_[1] =~ /-32bit$/ }); # also has every binary name and the /usr/bin etc. files
 my %provlc = map { lc($_) => $prov{$_} } grep { !m{[/(]} } keys %prov;
+sub sq($) { lc($_[0]) =~ s/[._-]+/-/gr }
+my %sq; $sq{sq($_)} //= $_ for sort keys %src;
 sub susesrc($) { my $b = shift; $binsrc{$b} // $b }
 
 # Fedora side
@@ -38,10 +40,13 @@ tsv::read_tsv("$cache/fedora-provides.tsv", sub { push @{$fprov{$_[1]}}, $_[0] i
 sub norm($$) {
     my ($n, $home) = (lc $_[0], norm_url($_[1])); my %c;
     for ($n =~ tr/_/-/r, $n =~ s/^python3-/python-/r, $n =~ s/^mingw-/mingw64-/r, $n =~ s/^php-/php8-/r,
-         $n =~ s/^gap-pkg-/gap-/r) { $c{$_} = 1 if $_ ne $n }
+         $n =~ s/^gap-pkg-/gap-/r, $n =~ s/^gstreamer1-/gstreamer-/r) { $c{$_} = 1 if $_ ne $n }
     my $v = $n =~ s/^(.+?)-?\d+(\.\d+)*$/$1/r;
     $c{$v} = 1 if $v ne $n && $src{$v} && length $home && $surl{$v} eq $home;
-    return grep { $src{$_} } sort keys %c;
+    my @r = grep { $src{$_} } sort keys %c;
+    # . _ - spell the same: python-ruamel-yaml is python-ruamel.yaml, python-zope-interface python-zope.interface
+    push @r, $sq{sq($n)} if !@r && $sq{sq($n)};
+    return @r;
 }
 # Fedora binary name -> openSUSE binary/provide
 sub bnorm($) { my $n = lc shift; grep { $provlc{$_} } $n, $n =~ s/^hunspell-/myspell-/r }

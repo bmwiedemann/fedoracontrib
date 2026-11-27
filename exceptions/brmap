@@ -30,3 +30,7 @@ bzip2-devel	libbz2-devel
 gtest-devel	gtest
 glibc-common	glibc
 cmake-rpm-macros	cmake
+libpq-devel	postgresql-devel
+mariadb-connector-c-devel	libmariadb-devel
+gcc-gnat	gcc-ada
+man-db	man

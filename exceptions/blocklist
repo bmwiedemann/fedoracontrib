@@ -13,3 +13,20 @@
 ^ansible-packaging$
 -srpm-macros$
 ^rpm-mpi-hooks$
+^setup$
+^web-assets$
+^go-vendor-tools$
+^python-tox-current-env$
+^mozilla-filesystem$
+# stacks openSUSE retired on purpose: Qt 4, KDE 4 libs, GNOME 2 canvas, Sugar desktop
+^qt$
+^kdelibs$
+^libgnomecanvas$
+^sugar
+# Fedora infrastructure clients and branding
+^bodhi
+^fedpkg$
+^python-copr
+^desktop-backgrounds$
+^gnome-vfs2$
+^gnome-sharp$
