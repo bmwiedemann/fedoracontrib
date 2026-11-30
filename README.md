@@ -85,6 +85,12 @@ skips it (`localrepos` in lib.sh). After adding to brmap, run
 specs do not require it, so the project config has to install it in every
 build (`Support: fedora-rpm-macros`).
 
+`compat/lua/` holds rpm lua modules for `%{_rpmluadir}` (Fedora's `fedora.common`,
+needed by forge-srpm-macros), also shipped in `fedora-rpm-macros`; see compat/README.md.
+Fedora's `forge-srpm-macros` (`%forgemeta` ...) is mirrored as a normal package and
+installed in every build by the project config, like in Fedora's buildroot; its
+`factory` branch carries our `#!BuildIgnore: forge-srpm-macros` commit.
+
 The project config lives in `prjconf` here; `commit=1 ./pushprjconf` puts it into
 `contrib-fedora/.profile` as `_config`. Macros that OBS needs while parsing a spec
 (`Release:`, BuildRequires: `%python3_pkgversion`, `%autorelease`) must be there,

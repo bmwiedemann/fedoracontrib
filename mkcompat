@@ -22,6 +22,21 @@ while (<$m>) {
 my @macros = do { open(my $h, '<', "$top/exceptions/macros") or die "exceptions/macros: $!\n"; map { chomp; $_ } grep { !/^#/ && /\S/ } <$h> };
 { my $cont = 0; for (@macros) { die "exceptions/macros: a line neither starts with % nor continues one: $_\n" unless $cont || /^%\w+/; $cont = /\\$/ } }
 my $macros = join("\n", @macros) =~ s/%/%%/gr; # literal in the spec, expanded only when used
+# compat/lua/**: rpm lua modules installed into %{_rpmluadir}, shipped flat as SOURCE100...
+use File::Find; use File::Copy; use Digest::SHA;
+my @lua; find({ no_chdir => 1, wanted => sub { push @lua, $1 if -f && m{^\Q$top\E/compat/lua/(.+\.lua)$} } }, "$top/compat/lua") if -d "$top/compat/lua";
+@lua = sort @lua;
+my %luadirs; for (@lua) { my $d = $_; $luadirs{$d} = 1 while $d =~ s{/[^/]+$}{} }
+unlink glob("$dir/lua-*.lua");
+my (@luasrc, @luainst, @luafiles);
+for my $i (0 .. $#lua) {
+    (my $flat = "lua-$lua[$i]") =~ s{/}{-}g;
+    copy("$top/compat/lua/$lua[$i]", "$dir/$flat") or die "$lua[$i]: $!\n";
+    push @luasrc, sprintf("# sha256 %s (so a changed file changes the spec, and with it the version)", Digest::SHA->new(256)->addfile("$top/compat/lua/$lua[$i]")->hexdigest),
+        sprintf("Source%d:      %s", 100 + $i, $flat);
+    push @luainst, sprintf("install -Dpm644 %%{SOURCE%d} %%{buildroot}%%{_rpmluadir}/%s", 100 + $i, $lua[$i]);
+}
+push @luafiles, map({ "%dir %{_rpmluadir}/$_" } sort keys %luadirs), map({ "%{_rpmluadir}/$_" } @lua);
 my %seen;
 my $stanzas = join("\n", map {
     my ($n, $targets) = @$_;
@@ -64,8 +79,11 @@ Summary:        Fedora package name mappings for contrib-fedora
 License:        GPL-2.0-or-later
 URL:            https://src.opensuse.org/contrib-fedora/fedora-compat
 BuildArch:      noarch
-# the project config installs fedora-rpm-macros everywhere (Support:), but this builds it
+@LUASOURCES@
+# the project config installs these everywhere (Support:), but this builds the first
+# and the second (Fedora's forge-srpm-macros) requires it
 #!BuildIgnore:  fedora-rpm-macros
+#!BuildIgnore:  forge-srpm-macros
 
 %description
 Fileless packages that map Fedora package and dependency names, as used in
@@ -85,17 +103,22 @@ mkdir -p %{buildroot}%{_rpmmacrodir}
 cat > %{buildroot}%{_rpmmacrodir}/macros.zz-fedora-compat <<'FEDORA_MACROS'
 @MACROS@
 FEDORA_MACROS
+@LUAINSTALL@
 
 %files
 
 %files -n fedora-rpm-macros
 %{_rpmmacrodir}/macros.zz-fedora-compat
+@LUAFILES@
 
 %changelog
 EOF
 $tmpl =~ s/\@YEAR\@/strftime('%Y', gmtime)/e;
 $tmpl =~ s/\@MAPPINGS\@/$stanzas/;
 $tmpl =~ s/\@MACROS\@/$macros/;
+$tmpl =~ s/\@LUASOURCES\@/join("\n", @luasrc)/e;
+$tmpl =~ s/\@LUAINSTALL\@/join("\n", @luainst)/e;
+$tmpl =~ s/\@LUAFILES\@/join("\n", @luafiles)/e;
 
 # keep the version unless the content changed (as debiancontrib's mkcompat)
 my $file = "$dir/fedora-compat.spec";

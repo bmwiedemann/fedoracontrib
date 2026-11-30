@@ -10,6 +10,9 @@ Support: unzip
 Support: !rpmlint-Factory !rpmlint-mini !rpmlint-Factory-strict
 # openSUSE post-build policy checks (e.g. directories not owned by an installed package)
 Support: !post-build-checks
+# exceptions/brmap names that an openSUSE package provides too: prefer our mapping
+# wxGTK-devel: Fedora's is GTK3; openSUSE's wxWidgets-3_2-devel (GTK2) provides the name
+Prefer: fedora-compat-wxGTK-devel
 
 # macros needed while OBS parses specs (Release, BuildRequires); others go to exceptions/macros
 Macros:

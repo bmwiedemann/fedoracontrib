@@ -1,4 +1,5 @@
 # Fedora dependency<TAB>openSUSE dependency that provides the same, or - when not needed on openSUSE
+# when an openSUSE package also provides the Fedora name, add Prefer: fedora-compat-NAME to prjconf
 perl-generators	-
 perl-interpreter	perl
 perl-libs	perl
@@ -35,3 +36,6 @@ mariadb-connector-c-devel	libmariadb-devel
 gcc-gnat	gcc-ada
 man-db	man
 /bin/perl	perl
+wxGTK-devel	wxGTK3-3_2-devel
+redhat-rpm-config	fedora-rpm-macros
+python3-pyyaml	python3-PyYAML
