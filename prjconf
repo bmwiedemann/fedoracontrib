@@ -42,7 +42,6 @@ Substitute: mingw32-freetype mingw32-freetype-devel
 Substitute: mingw32-fontconfig mingw32-fontconfig-devel
 Substitute: mingw32-harfbuzz mingw32-libharfbuzz-devel
 Substitute: mingw32-icu mingw32-libicu-devel
-Substitute: mingw32-openssl mingw32-libopenssl-devel
 Substitute: mingw32-pcre2 mingw32-pcre2-devel
 Substitute: mingw32-sqlite mingw32-sqlite-devel
 Substitute: mingw32-vulkan-loader mingw32-vulkan-devel
@@ -68,7 +67,6 @@ Substitute: mingw64-freetype mingw64-freetype-devel
 Substitute: mingw64-fontconfig mingw64-fontconfig-devel
 Substitute: mingw64-harfbuzz mingw64-libharfbuzz-devel
 Substitute: mingw64-icu mingw64-libicu-devel
-Substitute: mingw64-openssl mingw64-libopenssl-devel
 Substitute: mingw64-pcre2 mingw64-pcre2-devel
 Substitute: mingw64-sqlite mingw64-sqlite-devel
 Substitute: mingw64-vulkan-loader mingw64-vulkan-devel
