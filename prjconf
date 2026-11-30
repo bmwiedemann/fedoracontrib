@@ -89,6 +89,9 @@ Macros:
 # (api-ms-win-* API sets; Qt 6 needs authz, ntdll, shcore)
 %_mingw32_find_requires_exclude api-ms-win- authz ntdll shcore d3dcompiler_47 powrprof virtdisk wintrust
 %_mingw64_find_requires_exclude api-ms-win- authz ntdll shcore d3dcompiler_47 powrprof virtdisk wintrust
+# qml-autoreqprov (pulled in by host qt6-declarative-devel) must not scan the MinGW sysroots
+%__qml_exclude_path ^/usr/[^/]+-w64-mingw32/%{?_disable_qml_requires:|\\.qml$}
+%__qmldir_exclude_path ^/usr/[^/]+-w64-mingw32/
 # rpmautospec fallbacks, like Fedora's rpmautospec-rpm-macros without the git history (rpm rejects 1970 dates)
 %autorelease(e:s:pb:n) %{?-p:0.}%{lua:print(rpm.expand("%{?-b*}%{!?-b:1}"))}%{!?-n:%{?dist}}%{?-e:.%{-e*}}%{?-s:.%{-s*}}
 %autochangelog * Sat Jan 01 2000 contrib-fedora <contrib-fedora@src.opensuse.org> - %{version}-%{release}\
