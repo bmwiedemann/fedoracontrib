@@ -14,8 +14,9 @@ Support: !rpmlint-Factory !rpmlint-mini !rpmlint-Factory-strict
 Support: !post-build-checks
 # exceptions/brmap names that an openSUSE package provides too: OBS does not honour a
 # Prefer: for our fedora-compat package there, so substitute the build dependency directly
-# wxGTK-devel: Fedora's is GTK3; openSUSE's wxWidgets-3_2-devel (GTK2) provides the name
-Substitute: wxGTK-devel wxGTK3-3_2-devel
+# wxGTK-devel: Fedora's is GTK3 without STL (implicit wxString conversions); openSUSE's
+# wxWidgets-3_2-devel (GTK2) provides the name, wxGTK3-3_2-devel is built with STL
+Substitute: wxGTK-devel wxWidgets-3_2-nostl-devel
 
 # macros needed while OBS parses specs (Release, BuildRequires); others go to exceptions/macros
 Macros:
