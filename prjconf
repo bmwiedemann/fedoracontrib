@@ -8,6 +8,8 @@ Support: fedora-rpm-macros
 Support: forge-srpm-macros
 # in Fedora's default buildroot, which specs rely on without BuildRequires
 Support: unzip
+# zic: Fedora has it in glibc-common, part of every buildroot (mingw-postgresql needs it)
+Support: timezone
 # openSUSE policy checks (sysconfig, fillup ...) do not apply to Fedora packaging
 Support: !rpmlint-Factory !rpmlint-mini !rpmlint-Factory-strict
 # openSUSE post-build policy checks (e.g. directories not owned by an installed package)
