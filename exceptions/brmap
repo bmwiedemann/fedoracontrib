@@ -1,5 +1,5 @@
 # Fedora dependency<TAB>openSUSE dependency that provides the same, or - when not needed on openSUSE
-# when an openSUSE package also provides the Fedora name, add Prefer: fedora-compat-NAME to prjconf
+# when an openSUSE package also provides the Fedora name, add Substitute: NAME TARGET to prjconf
 perl-generators	-
 perl-interpreter	perl
 perl-libs	perl

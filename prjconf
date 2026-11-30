@@ -4,15 +4,18 @@
 # Fedora specs use macros from Fedora's redhat-rpm-config without requiring a package
 # for them: fedora-compat's fedora-rpm-macros provides the ones openSUSE lacks
 Support: fedora-rpm-macros
+# Fedora's forge macros (%forgemeta ...), part of Fedora's buildroot; mirrored from Fedora
+Support: forge-srpm-macros
 # in Fedora's default buildroot, which specs rely on without BuildRequires
 Support: unzip
 # openSUSE policy checks (sysconfig, fillup ...) do not apply to Fedora packaging
 Support: !rpmlint-Factory !rpmlint-mini !rpmlint-Factory-strict
 # openSUSE post-build policy checks (e.g. directories not owned by an installed package)
 Support: !post-build-checks
-# exceptions/brmap names that an openSUSE package provides too: prefer our mapping
+# exceptions/brmap names that an openSUSE package provides too: OBS does not honour a
+# Prefer: for our fedora-compat package there, so substitute the build dependency directly
 # wxGTK-devel: Fedora's is GTK3; openSUSE's wxWidgets-3_2-devel (GTK2) provides the name
-Prefer: fedora-compat-wxGTK-devel
+Substitute: wxGTK-devel wxGTK3-3_2-devel
 
 # macros needed while OBS parses specs (Release, BuildRequires); others go to exceptions/macros
 Macros:
