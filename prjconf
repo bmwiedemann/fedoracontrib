@@ -46,7 +46,7 @@ Substitute: mingw32-openssl mingw32-libopenssl-devel
 Substitute: mingw32-pcre2 mingw32-pcre2-devel
 Substitute: mingw32-sqlite mingw32-sqlite-devel
 Substitute: mingw32-vulkan-loader mingw32-vulkan-devel
-Substitute: mingw32-gettext mingw32-libintl-devel
+Substitute: mingw32-gettext mingw32-libintl-devel mingw32-win_iconv-devel
 Substitute: mingw32-libxml2 mingw32-libxml2-devel
 Substitute: mingw32-libxslt mingw32-libxslt-devel
 Substitute: mingw32-readline mingw32-readline-devel
@@ -72,7 +72,7 @@ Substitute: mingw64-openssl mingw64-libopenssl-devel
 Substitute: mingw64-pcre2 mingw64-pcre2-devel
 Substitute: mingw64-sqlite mingw64-sqlite-devel
 Substitute: mingw64-vulkan-loader mingw64-vulkan-devel
-Substitute: mingw64-gettext mingw64-libintl-devel
+Substitute: mingw64-gettext mingw64-libintl-devel mingw64-win_iconv-devel
 Substitute: mingw64-libxml2 mingw64-libxml2-devel
 Substitute: mingw64-libxslt mingw64-libxslt-devel
 Substitute: mingw64-readline mingw64-readline-devel
