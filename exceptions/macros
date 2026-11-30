@@ -2,6 +2,8 @@
 # fedora-compat's fedora-rpm-macros subpackage as %{_rpmmacrodir}/macros.fedora-compat
 # (one macro per line, as in an rpm macros file)
 %_pkgdocdir %{_docdir}/%{name}
+# gcc-gfortran (macros.gfortran): Fortran module directory
+%_fmoddir %{_libdir}/gfortran/modules
 %python3 %{__python3}
 # Fedora's %pytest runs pytest on the installed buildroot; openSUSE's only works in its
 # multi-flavor %python_expand loops (this file sorts after macros.python_all, so it wins)
