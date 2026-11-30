@@ -18,6 +18,68 @@ Support: !post-build-checks
 # wxWidgets-3_2-devel (GTK2) provides the name, wxGTK3-3_2-devel is built with STL
 Substitute: wxGTK-devel wxWidgets-3_2-nostl-devel
 
+# MinGW: Fedora's mingw32-/mingw64- cross toolchain names are openSUSE's mingwNN-cross-*
+# (openSUSE's mingwNN-gcc/binutils/pkgconf are Windows-native tools); Fedora's MinGW
+# library packages include the headers, openSUSE splits them into -devel packages and
+# its runtime packages provide the Fedora name, so substitute the build dependencies.
+# The libraries come from windows:mingw:win32/win64 (see the .profile _manifest).
+Substitute: mingw32-binutils mingw32-cross-binutils
+Substitute: mingw32-gcc mingw32-cross-gcc
+Substitute: mingw32-gcc-c++ mingw32-cross-gcc-c++
+Substitute: mingw32-pkg-config mingw32-cross-pkgconf
+Substitute: mingw32-crt mingw32-runtime
+Substitute: mingw32-winpthreads mingw32-winpthreads-devel
+Substitute: mingw32-dlfcn mingw32-dlfcn-win32-devel
+Substitute: mingw32-win-iconv mingw32-win_iconv-devel
+Substitute: mingw32-zlib mingw32-zlib-devel
+Substitute: mingw32-bzip2 mingw32-libbz2-devel
+Substitute: mingw32-xz-libs mingw32-xz-devel
+Substitute: mingw32-libpng mingw32-libpng-devel
+Substitute: mingw32-libjpeg-turbo mingw32-libjpeg8-devel
+Substitute: mingw32-freetype mingw32-freetype-devel
+Substitute: mingw32-fontconfig mingw32-fontconfig-devel
+Substitute: mingw32-harfbuzz mingw32-libharfbuzz-devel
+Substitute: mingw32-icu mingw32-libicu-devel
+Substitute: mingw32-openssl mingw32-libopenssl-devel
+Substitute: mingw32-pcre2 mingw32-pcre2-devel
+Substitute: mingw32-sqlite mingw32-sqlite-devel
+Substitute: mingw32-vulkan-loader mingw32-vulkan-devel
+Substitute: mingw32-gettext mingw32-libintl-devel
+Substitute: mingw32-libxml2 mingw32-libxml2-devel
+Substitute: mingw32-libxslt mingw32-libxslt-devel
+Substitute: mingw32-readline mingw32-readline-devel
+Substitute: mingw32-tcl mingw32-tcl-devel
+Substitute: mingw64-binutils mingw64-cross-binutils
+Substitute: mingw64-gcc mingw64-cross-gcc
+Substitute: mingw64-gcc-c++ mingw64-cross-gcc-c++
+Substitute: mingw64-pkg-config mingw64-cross-pkgconf
+Substitute: mingw64-crt mingw64-runtime
+Substitute: mingw64-winpthreads mingw64-winpthreads-devel
+Substitute: mingw64-dlfcn mingw64-dlfcn-win32-devel
+Substitute: mingw64-win-iconv mingw64-win_iconv-devel
+Substitute: mingw64-zlib mingw64-zlib-devel
+Substitute: mingw64-bzip2 mingw64-libbz2-devel
+Substitute: mingw64-xz-libs mingw64-xz-devel
+Substitute: mingw64-libpng mingw64-libpng-devel
+Substitute: mingw64-libjpeg-turbo mingw64-libjpeg8-devel
+Substitute: mingw64-freetype mingw64-freetype-devel
+Substitute: mingw64-fontconfig mingw64-fontconfig-devel
+Substitute: mingw64-harfbuzz mingw64-libharfbuzz-devel
+Substitute: mingw64-icu mingw64-libicu-devel
+Substitute: mingw64-openssl mingw64-libopenssl-devel
+Substitute: mingw64-pcre2 mingw64-pcre2-devel
+Substitute: mingw64-sqlite mingw64-sqlite-devel
+Substitute: mingw64-vulkan-loader mingw64-vulkan-devel
+Substitute: mingw64-gettext mingw64-libintl-devel
+Substitute: mingw64-libxml2 mingw64-libxml2-devel
+Substitute: mingw64-libxslt mingw64-libxslt-devel
+Substitute: mingw64-readline mingw64-readline-devel
+Substitute: mingw64-tcl mingw64-tcl-devel
+Substitute: mingw32-nsis mingw32-cross-nsis
+# Fedora's MinGW macros (%mingw_cmake, %mingw64_bindir ...) where Fedora's mingw-filesystem is wanted
+Substitute: mingw32-filesystem mingw32-filesystem fedora-mingw-macros
+Substitute: mingw64-filesystem mingw64-filesystem fedora-mingw-macros
+
 # macros needed while OBS parses specs (Release, BuildRequires); others go to exceptions/macros
 Macros:
 # Fedora rawhide: specs branch on the fedora macro; without it they take paths for old releases (python2 ...)

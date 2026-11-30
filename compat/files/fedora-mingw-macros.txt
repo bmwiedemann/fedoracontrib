@@ -1,0 +1,5 @@
+Fedora's MinGW rpm macros on openSUSE's MinGW toolchain
+Fedora's generic and per-target MinGW macros (%mingw_cmake, %mingw64_cmake,
+%mingw64_bindir ...), cmake and meson toolchain files and find-lang helper from
+Fedora's mingw-filesystem, for building Fedora's mingw-* spec files with
+openSUSE's mingw32-cross-* and mingw64-cross-* toolchains.

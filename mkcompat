@@ -27,7 +27,7 @@ use File::Find; use File::Copy; use Digest::SHA;
 my @lua; find({ no_chdir => 1, wanted => sub { push @lua, $1 if -f && m{^\Q$top\E/compat/lua/(.+\.lua)$} } }, "$top/compat/lua") if -d "$top/compat/lua";
 @lua = sort @lua;
 my %luadirs; for (@lua) { my $d = $_; $luadirs{$d} = 1 while $d =~ s{/[^/]+$}{} }
-unlink glob("$dir/lua-*.lua");
+unlink glob("$dir/lua-*.lua"), glob("$dir/files-*");
 my (@luasrc, @luainst, @luafiles);
 for my $i (0 .. $#lua) {
     (my $flat = "lua-$lua[$i]") =~ s{/}{-}g;
@@ -37,6 +37,29 @@ for my $i (0 .. $#lua) {
     push @luainst, sprintf("install -Dpm644 %%{SOURCE%d} %%{buildroot}%%{_rpmluadir}/%s", 100 + $i, $lua[$i]);
 }
 push @luafiles, map({ "%dir %{_rpmluadir}/$_" } sort keys %luadirs), map({ "%{_rpmluadir}/$_" } @lua);
+# compat/files/PKG/PATH: subpackage PKG installs the file at /PATH (mode 755 if executable);
+# compat/files/PKG.txt has its summary (first line) and description. Sources 200...
+my (@filesrc, @fileinst, @filestanzas);
+my %sysdir = map { $_ => 1 } qw(/usr /usr/bin /usr/lib /usr/lib/rpm /usr/lib/rpm/macros.d /usr/libexec /usr/share /etc);
+my $fi = 200;
+for my $pkg (sort grep { -d "$top/compat/files/$_" } map { s{.*/}{}r } glob("$top/compat/files/*")) {
+    my @txt = split /\n/, slurp("$top/compat/files/$pkg.txt");
+    my $summary = shift @txt;
+    die "compat/files/$pkg.txt: need a summary line and a description\n" unless defined $summary && @txt;
+    my @f; find({ no_chdir => 1, wanted => sub { push @f, $1 if -f && m{^\Q$top\E/compat/files/\Q$pkg\E(/.+)$} } }, "$top/compat/files/$pkg");
+    my (%dirs, @list);
+    for my $path (sort @f) {
+        (my $flat = "files-$pkg$path") =~ s{/}{-}g;
+        my $src = "$top/compat/files/$pkg$path";
+        copy($src, "$dir/$flat") or die "$src: $!\n";
+        push @filesrc, sprintf("# sha256 %s", Digest::SHA->new(256)->addfile($src)->hexdigest), sprintf("Source%d:      %s", $fi, $flat);
+        push @fileinst, sprintf("install -Dpm%s %%{SOURCE%d} %%{buildroot}%s", (-x $src ? '755' : '644'), $fi++, $path);
+        push @list, $path;
+        my $d = $path; while ($d =~ s{/[^/]+$}{} && $d ne '') { $dirs{$d} = 1 unless $sysdir{$d} }
+    }
+    push @filestanzas, join("\n", "%package -n $pkg", "Summary:        $summary", "",
+        "%description -n $pkg", @txt, "", "%files -n $pkg", (map { "%dir $_" } sort keys %dirs), @list, "");
+}
 my %seen;
 my $stanzas = join("\n", map {
     my ($n, $targets) = @$_;
@@ -80,6 +103,7 @@ License:        GPL-2.0-or-later
 URL:            https://src.opensuse.org/contrib-fedora/fedora-compat
 BuildArch:      noarch
 @LUASOURCES@
+@FILESOURCES@
 # the project config installs these everywhere (Support:), but this builds the first
 # and the second (Fedora's forge-srpm-macros) requires it
 #!BuildIgnore:  fedora-rpm-macros
@@ -98,12 +122,14 @@ rpm macros defined by Fedora's redhat-rpm-config that Fedora spec files use
 and openSUSE does not define, such as %%_pkgdocdir.
 
 @MAPPINGS@
+@FILEPACKAGES@
 %install
 mkdir -p %{buildroot}%{_rpmmacrodir}
 cat > %{buildroot}%{_rpmmacrodir}/macros.zz-fedora-compat <<'FEDORA_MACROS'
 @MACROS@
 FEDORA_MACROS
 @LUAINSTALL@
+@FILEINSTALL@
 
 %files
 
@@ -119,6 +145,9 @@ $tmpl =~ s/\@MACROS\@/$macros/;
 $tmpl =~ s/\@LUASOURCES\@/join("\n", @luasrc)/e;
 $tmpl =~ s/\@LUAINSTALL\@/join("\n", @luainst)/e;
 $tmpl =~ s/\@LUAFILES\@/join("\n", @luafiles)/e;
+$tmpl =~ s/\@FILESOURCES\@/join("\n", @filesrc)/e;
+$tmpl =~ s/\@FILEINSTALL\@/join("\n", @fileinst)/e;
+$tmpl =~ s/\@FILEPACKAGES\@/join("\n", @filestanzas)/e;
 
 # keep the version unless the content changed (as debiancontrib's mkcompat)
 my $file = "$dir/fedora-compat.spec";

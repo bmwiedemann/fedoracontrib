@@ -1,0 +1,43 @@
+# pbuild & OBS build setup definition
+
+# The package_set definition is reading the list of packages sources
+# from the Gitea organisation
+package_set:
+ branch: factory
+
+# The presets are defining the repositories to build against.
+# Here we build the factory branch sources for Factory and Leap 16.1 initialy
+presets:
+ - name: openSUSE_Factory
+   # windows:mingw:win32/win64 for the MinGW libraries Fedora's mingw-* packages
+   # build against (fedoracontrib's prjconf maps the names); Factory first, as
+   # windows:mingw also has host tools (cmake, rpm ...)
+   repo:
+     - https://download.opensuse.org/repositories/openSUSE:Factory/standard
+     - https://download.opensuse.org/repositories/windows:mingw:win64/openSUSE_Tumbleweed
+     - https://download.opensuse.org/repositories/windows:mingw:win32/openSUSE_Tumbleweed
+   architectures:
+     - x86_64
+#  - name: openSUSE_Tumbleweed
+#   repo: https://download.opensuse.org/repositories/openSUSE:Tumbleweed/standard
+#   architectures:
+#     - aarch64
+#     - ppc64le
+#     - s390x
+#     - x86_64
+ - name: 16.1
+   repo: https://download.opensuse.org/repositories/openSUSE:Leap:16.1/standard
+   architectures:
+     - aarch64
+     - x86_64
+# - name: images
+#   repo: 16.1
+#   architectures:
+#     - aarch64
+#     - x86_64
+# - name: 16.0
+#   repo: https://download.opensuse.org/repositories/openSUSE:Leap:16.0/standard
+#   architectures:
+#     - aarch64
+#     - x86_64
+# 

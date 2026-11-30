@@ -1,0 +1,8 @@
+# fedoracontrib: Fedora's MinGW macros (macros.fedora-mingw*) on openSUSE's MinGW toolchain.
+# openSUSE has no mingw-binutils-generic (mingw-strip, mingw-objdump ...) that Fedora's
+# per-target debuginfo split needs: no MinGW debuginfo packages, strip like openSUSE does.
+# (sorts after macros.fedora-mingw, so these win)
+%mingw_debug_package %{nil}
+%mingw_package_header \
+%global __arch_install_post %{_rpmconfigdir}/fedora-mingw-install-post.sh \
+%{nil}

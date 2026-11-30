@@ -91,8 +91,21 @@ Fedora's `forge-srpm-macros` (`%forgemeta` ...) is mirrored as a normal package 
 installed in every build by the project config, like in Fedora's buildroot; its
 `factory` branch carries our `#!BuildIgnore: forge-srpm-macros` commit.
 
-The project config lives in `prjconf` here; `commit=1 ./pushprjconf` puts it into
-`contrib-fedora/.profile` as `_config`. Macros that OBS needs while parsing a spec
+`compat/files/PKG/PATH` become extra fedora-compat subpackages: PKG installs each file
+at /PATH, with summary and description from `compat/files/PKG.txt`. `fedora-mingw-macros`
+has Fedora's MinGW macros (`%mingw_cmake`, `%mingw64_bindir` ...) and toolchain files,
+which work alongside openSUSE's (`%_mingw64_*`); the project config pulls it in for
+builds needing mingw32-/mingw64-filesystem.
+
+MinGW: Fedora's mingw-* packages build with openSUSE's MinGW cross toolchain (in
+Factory) against the MinGW libraries of windows:mingw:win32/win64, which `manifest`
+adds to the openSUSE_Factory repository; `prjconf` substitutes Fedora's names
+(mingw64-gcc → mingw64-cross-gcc, mingw64-libpng → mingw64-libpng-devel ...).
+Only what openSUSE lacks is mirrored (mingw-qt6-*, mingw-postgresql).
+
+The project config lives in `prjconf` here and the repositories to build for in
+`manifest`; `commit=1 ./pushprjconf` puts them into `contrib-fedora/.profile` as
+`_config` and `_manifest`. Macros that OBS needs while parsing a spec
 (`Release:`, BuildRequires: `%python3_pkgversion`, `%autorelease`) must be there,
 since OBS expands them before anything is installed.
 

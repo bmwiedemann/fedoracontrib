@@ -23,6 +23,8 @@ gnupg2	gpg2
 hunspell-filesystem	hunspell
 qt6-qtbase-devel	qt6-base-devel
 qt6-qtbase-private-devel	qt6-base-private-devel
+qt6-qtdeclarative-devel	qt6-declarative-devel
+qt6-qtshadertools-devel	qt6-shadertools-devel
 qt5-qtbase-devel	libqt5-qtbase-devel
 qt5-qtbase-private-devel	libqt5-qtbase-private-headers-devel
 gcc-gfortran	gcc-fortran
