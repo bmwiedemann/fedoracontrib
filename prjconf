@@ -85,9 +85,10 @@ Macros:
 # Fedora rawhide: specs branch on the fedora macro; without it they take paths for old releases (python2 ...)
 %fedora 46
 %python3_pkgversion 3
-# openSUSE's MinGW dependency generator: Windows provides its api-ms-win-* API set DLLs
-%_mingw32_find_requires_exclude api-ms-win-
-%_mingw64_find_requires_exclude api-ms-win-
+# openSUSE's MinGW dependency generator: Windows system DLLs its built-in list lacks
+# (api-ms-win-* API sets; Qt 6 needs authz, ntdll, shcore)
+%_mingw32_find_requires_exclude api-ms-win- authz ntdll shcore d3dcompiler_47 powrprof virtdisk wintrust
+%_mingw64_find_requires_exclude api-ms-win- authz ntdll shcore d3dcompiler_47 powrprof virtdisk wintrust
 # rpmautospec fallbacks, like Fedora's rpmautospec-rpm-macros without the git history (rpm rejects 1970 dates)
 %autorelease(e:s:pb:n) %{?-p:0.}%{lua:print(rpm.expand("%{?-b*}%{!?-b:1}"))}%{!?-n:%{?dist}}%{?-e:.%{-e*}}%{?-s:.%{-s*}}
 %autochangelog * Sat Jan 01 2000 contrib-fedora <contrib-fedora@src.opensuse.org> - %{version}-%{release}\
