@@ -47,6 +47,8 @@ sub primary($$) {
 
 primary("$cache/fedora/source/primary.xml.zst", 1);
 primary("$cache/fedora/x86_64/primary.xml.zst", 0);
+# the parser depends on createrepo's layout: do not replace good tsv files when it stops matching
+die "parsed only " . @src . " sources and " . @bin . " binaries: has the primary.xml format changed?\n" if @src < 1000 || @bin < 1000;
 tsv::write_tsv("$cache/fedora-sources.tsv", \@src);
 tsv::write_tsv("$cache/fedora-binaries.tsv", \@bin);
 tsv::write_tsv("$cache/fedora-provides.tsv", \@prov);
