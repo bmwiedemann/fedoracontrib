@@ -15,15 +15,23 @@ mkdir -p "$cache"
 die() { echo "${0##*/}: $*" >&2; exit 1; }
 log() { echo "$(date +%T) $*" >&2; }
 
+# these run from cron: never wait for a password (a mistyped or private repo makes git ask for
+# one) or on a connection that went dead
+export GIT_TERMINAL_PROMPT=${GIT_TERMINAL_PROMPT:-0}
+export GIT_HTTP_LOW_SPEED_LIMIT=${GIT_HTTP_LOW_SPEED_LIMIT:-1000} GIT_HTTP_LOW_SPEED_TIME=${GIT_HTTP_LOW_SPEED_TIME:-60}
+
 # token from $GITEA_TOKEN or tea's config; handed to curl on stdin, so it never shows up in ps
 # (tea can hold several logins: take the one whose url is $gitea)
 : ${GITEA_TOKEN:=$(awk -v u="$gitea" '/^- /{t=""; m=0} {sub(/^- /, "  ")} $1=="token:"{t=$2} $1=="url:" && $2==u {m=1} m && t {print t; exit}' ~/.config/tea/config.yml 2>/dev/null)}
 # gitea_api METHOD PATH [JSON] [CURLARGS...]: call the gitea API
+# reads are retried on timeouts and 5xx answers; writes are not, as the first try may have gone through
 gitea_api() {
     [ -n "$GITEA_TOKEN" ] || die "no gitea token: set GITEA_TOKEN or configure tea"
-    local m=$1 p=$2 d=$3; shift 3 2>/dev/null || shift $#
+    local m=$1 p=$2 d=$3 retry=(); shift 3 2>/dev/null || shift $#
+    [ "$m" != GET ] || retry=(--retry 3)
     printf 'header = "Authorization: token %s"\n' "$GITEA_TOKEN" |
-        curl -sS -K - -X "$m" -H 'Content-Type: application/json' "$gitea/api/v1/$p" ${d:+-d "$d"} "$@"
+        curl -sS -K - --connect-timeout 30 --max-time 300 "${retry[@]}" -X "$m" -H 'Content-Type: application/json' \
+            "$gitea/api/v1/$p" ${d:+-d "$d"} "$@"
 }
 # gitea_repo_exists PKG: 0 exists, 1 does not (404), dies on any other answer (auth, network)
 gitea_repo_exists() {
