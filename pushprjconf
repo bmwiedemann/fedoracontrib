@@ -5,7 +5,8 @@
 . "$(dirname "$0")/lib.sh"
 w=$cache/compat/.profile
 if [ -d "$w/.git" ]; then
-    git -C "$w" fetch -q origin && git -C "$w" checkout -q -B "$branch" "origin/$branch" || die "updating $w failed"
+    # -f: an earlier dry run leaves _config and _manifest modified
+    git -C "$w" fetch -q "$gitea/$org/.profile.git" "$branch" && git -C "$w" checkout -q -f -B "$branch" FETCH_HEAD || die "updating $w failed"
 else
     rm -rf "$w"; git clone -q -b "$branch" "$gitea/$org/.profile.git" "$w" || die "cloning $org/.profile failed"
 fi
@@ -16,6 +17,5 @@ if git -C "$w" diff --cached --quiet; then log ".profile: unchanged"; exit 0; fi
 git -C "$w" diff --cached | cat
 if [ "$commit" != 1 ]; then git -C "$w" reset -q; log ".profile: commit=1 to push"; exit 0; fi
 git -C "$w" commit -q -m "Update from fedoracontrib prjconf and manifest" || die "commit failed"
-git -C "$w" push -q "$giteassh:$org/.profile.git" "HEAD:refs/heads/$branch" 2>&1 | grep -Ev "^remote: (Hook |Running hook| *$)"
-[ ${PIPESTATUS[0]} = 0 ] || die "push to $org/.profile failed"
+git_push "$w" "$giteassh:$org/.profile.git" "HEAD:refs/heads/$branch" || die "push to $org/.profile failed"
 log ".profile: pushed"

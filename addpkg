@@ -71,22 +71,15 @@ for pkg in "$@"; do
         continue
     fi
     if [ $exists = 0 ]; then
-        gitea_api POST "orgs/$org/repos" "{\"name\":\"$pkg\",\"default_branch\":\"$branch\",\"description\":\"Fedora package $pkg from $fedora/$pkg\"}" -f -o /dev/null \
-            || { fail "creating $org/$pkg failed"; continue; }
+        gitea_create_repo "$pkg" "Fedora package $pkg from $fedora/$pkg" || { fail "creating $org/$pkg failed"; continue; }
         log "$pkg: created $gitea/$org/$pkg"
     fi
     # the lease makes the push fail if someone pushed to factory since our fetch, instead of losing that commit
-    git -C "$g" push -q --atomic --force-with-lease="refs/heads/$branch:$ours" "$giteassh:$org/$pkg.git" "${refspecs[@]}" 2>&1 |
-        grep -Ev "^remote: (Hook |Running hook|Create a new pull request| +https:.*/pulls/new/| *$)"
-    if [ ${PIPESTATUS[0]} != 0 ]; then
+    if ! git_push "$g" --atomic --force-with-lease="refs/heads/$branch:$ours" "$giteassh:$org/$pkg.git" "${refspecs[@]}"; then
         [ $exists = 0 ] && fail "repo $org/$pkg was created but is EMPTY: rerun, or delete it"
         fail "push failed (factory changed meanwhile? rewritten rawhide needs force=1)"; continue
     fi
-    if [ $exists = 0 ]; then # gitea may have made the first pushed branch the default, whatever the POST said
-        gitea_api PATCH "repos/$org/$pkg" "{\"default_branch\":\"$branch\"}" -f -o /dev/null || fail "could not set default branch $branch"
-        db=$(gitea_api GET "repos/$org/$pkg" '' -f | python3 -c 'import json,sys; print(json.load(sys.stdin)["default_branch"])' 2>/dev/null)
-        [ "$db" = "$branch" ] || fail "default branch of $org/$pkg is '$db', not $branch"
-    fi
+    if [ $exists = 0 ]; then gitea_default_branch "$pkg" || rc=1; fi
     log "$pkg: pushed $msg"
 done
 exit $rc

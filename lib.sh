@@ -38,6 +38,26 @@ gitea_repo_exists() {
     local code; code=$(gitea_api GET "repos/$org/$1" '' -o /dev/null -w '%{http_code}') || die "$1: gitea API unreachable"
     case $code in 200) return 0;; 404) return 1;; *) die "$1: gitea API answered HTTP $code";; esac
 }
+# gitea_create_repo NAME DESCRIPTION: create $org/NAME with $branch as its default branch
+gitea_create_repo() {
+    local json
+    json=$(python3 -c 'import json,sys; print(json.dumps(dict(zip(("name", "default_branch", "description"), sys.argv[1:]))))' "$1" "$branch" "$2") || return 1
+    gitea_api POST "orgs/$org/repos" "$json" -f -o /dev/null
+}
+# gitea_default_branch NAME: make $branch the default branch of $org/NAME and check that it is
+# (after the first push: gitea may have picked the first pushed branch, whatever the POST said)
+gitea_default_branch() {
+    local db
+    gitea_api PATCH "repos/$org/$1" "{\"default_branch\":\"$branch\"}" -f -o /dev/null || { log "$1: could not set default branch $branch"; return 1; }
+    db=$(gitea_api GET "repos/$org/$1" '' -f | python3 -c 'import json,sys; print(json.load(sys.stdin)["default_branch"])' 2>/dev/null)
+    [ "$db" = "$branch" ] || { log "$1: default branch of $org/$1 is '$db', not $branch"; return 1; }
+}
+# git_push DIR ARGS...: git push from DIR without gitea's hook chatter; returns git's exit code
+git_push() {
+    local d=$1; shift
+    git -C "$d" push -q "$@" 2>&1 | grep -Ev "^remote: (Hook |Running hook|Create a new pull request| +https:.*/pulls/new/| *$)" >&2
+    return "${PIPESTATUS[0]}"
+}
 
 # sibling projects whose code and data we reuse
 : ${debiancontrib:=$HOME/git/debiancontrib} # lib/tsv.pm, lib/deb.pm; its indexsuse output in $suse
