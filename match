@@ -5,16 +5,12 @@
 # status: ours (in $org), have-manual, have-name, have-norm, have-devel (name/norm match only in a devel project,
 # not in Tumbleweed/Slowroll), have-binary, have-provides, have-url, missing
 use strict; use warnings;
-use FindBin;
-BEGIN { unshift @INC, ($ENV{debiancontrib} // "$ENV{HOME}/git/debiancontrib") . "/lib" }
-use tsv;
+use FindBin; use lib "$FindBin::RealBin/lib";
+use fc; use tsv;
 use deb qw(norm_url);
 use List::Util qw(sum);
 
-my $top = $FindBin::RealBin;
-my $cache = $ENV{cache} // "$top/cache";
-my $suse = $ENV{suse} // ($ENV{debiancontrib} // "$ENV{HOME}/git/debiancontrib") . "/cache";
-my $out = $ENV{out} // "$top/out";
+my ($cache, $suse, $out) = ($fc::cache, $fc::suse, $fc::out);
 mkdir $out;
 
 # openSUSE side, from debiancontrib's indexsuse
@@ -53,8 +49,7 @@ sub bnorm($) { my $n = lc shift; grep { $provlc{$_} } $n, $n =~ s/^hunspell-/mys
 
 my %furl; tsv::read_tsv("$cache/fedora-sources.tsv", sub { $furl{norm_url($_[2])}++ if length $_[2] });
 my %ours = map { chomp; $_ => 1 } do { open(my $h, '<', "$cache/ours.txt") or die "$cache/ours.txt: $! (run fetchindex)"; <$h> };
-my %have = map { chomp; my ($k, $v, @x) = split /\t/; die "exceptions/have: need SOURCE<TAB>PACKAGE: $_\n" if !defined $v || @x; ($k => $v) }
-    grep { !/^#/ && /\S/ } do { open(my $h, '<', "$top/exceptions/have") or die; <$h> };
+my %have = fc::pairs('exceptions/have');
 my (@res, @audit, %count);
 tsv::read_tsv("$cache/fedora-sources.tsv", sub {
     my ($name, $ver, $home) = @_;

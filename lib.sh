@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
-# shared defaults and helpers, sourced by every bash script here
+# shared defaults and helpers, sourced by every bash script here (lib/fc.pm has the same paths for the perl ones)
 top=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 : ${fedora:=https://src.fedoraproject.org/rpms}
 : ${fedorabranch:=rawhide}

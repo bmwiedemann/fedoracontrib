@@ -5,11 +5,10 @@
 # fedora-binaries.tsv: name source version arch requires
 # fedora-provides.tsv: provide-or-file binary
 use strict; use warnings;
-use FindBin;
-BEGIN { unshift @INC, ($ENV{debiancontrib} // "$ENV{HOME}/git/debiancontrib") . "/lib" }
-use tsv;
+use FindBin; use lib "$FindBin::RealBin/lib";
+use fc; use tsv;
 
-my $cache = $ENV{cache} // "$FindBin::RealBin/cache";
+my $cache = $fc::cache;
 my (@src, @bin, @prov);
 
 # primary.xml: one package per block, createrepo writes one tag per line (as in debiancontrib's indexsuse)

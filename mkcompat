@@ -4,22 +4,17 @@
 # subpackage per Fedora dependency name, providing it and requiring the openSUSE package(s)
 # (none for -), and fedora-rpm-macros from exceptions/macros. The version only changes when the content does.
 use strict; use warnings;
-use FindBin;
+use FindBin; use lib "$FindBin::RealBin/lib";
+use fc;
 use POSIX qw(strftime);
 
-my $top = $FindBin::RealBin;
+my $top = $fc::top;
 my $dir = shift or die "usage: mkcompat DIR\n";
 sub slurp($) { my $f = shift; local $/; open(my $h, '<', $f) or die "$f: $!\n"; my $t = <$h>; close $h; return $t }
 
-my @map;
-open(my $m, '<', "$top/exceptions/brmap") or die "exceptions/brmap: $!\n";
-while (<$m>) {
-    chomp; next if /^#/ || !/\S/;
-    my ($from, $to, @x) = split /\t/;
-    die "exceptions/brmap: need KEY<TAB>VALUE: $_\n" if !defined $to || @x;
-    push @map, [$from, $to eq '-' ? [] : [split /,/, $to]];
-}
-my @macros = do { open(my $h, '<', "$top/exceptions/macros") or die "exceptions/macros: $!\n"; map { chomp; $_ } grep { !/^#/ && /\S/ } <$h> };
+my %brmap = fc::pairs('exceptions/brmap');
+my @map = map { [$_, $brmap{$_} eq '-' ? [] : [split /,/, $brmap{$_}]] } sort keys %brmap;
+my @macros = fc::lines('exceptions/macros');
 { my $cont = 0; for (@macros) { die "exceptions/macros: a line neither starts with % nor continues one: $_\n" unless $cont || /^%\w+/; $cont = /\\$/ } }
 my $macros = join("\n", @macros) =~ s/%/%%/gr; # literal in the spec, expanded only when used
 # compat/lua/**: rpm lua modules installed into %{_rpmluadir}, shipped flat as SOURCE100...
@@ -75,7 +70,7 @@ my $stanzas = join("\n", map {
         (@$targets ? "Pulls in the openSUSE packages providing what Fedora's $n provides."
                    : "Fedora's $n is not needed on openSUSE; this satisfies dependencies on it."), "",
         "%files -n fedora-compat-$sub", "");
-} sort { $a->[0] cmp $b->[0] } @map);
+} @map);
 
 my $tmpl = <<'EOF';
 #

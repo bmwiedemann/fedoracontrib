@@ -8,22 +8,16 @@
 # rdeps counts only the sources needing it that openSUSE lacks too (what it unblocks here), rdepsall all of them
 # and out/unresolved.tsv: dependency, number of candidates needing it, Fedora source providing it
 use strict; use warnings;
-use FindBin;
-BEGIN { unshift @INC, ($ENV{debiancontrib} // "$ENV{HOME}/git/debiancontrib") . "/lib" }
-use tsv;
+use FindBin; use lib "$FindBin::RealBin/lib";
+use fc; use tsv;
 
-my $top = $FindBin::RealBin;
-my $cache = $ENV{cache} // "$top/cache";
-my $suse = $ENV{suse} // ($ENV{debiancontrib} // "$ENV{HOME}/git/debiancontrib") . "/cache";
-my $out = $ENV{out} // "$top/out";
+my ($cache, $suse, $out) = ($fc::cache, $fc::suse, $fc::out);
 mkdir $out;
 my %eco = map { $_ => 1 } split /,/, $ENV{ecosystems} // '';
 my $maxsize = $ENV{maxsize} // 0;
-sub lines($) { my $f = "$top/$_[0]"; open(my $h, '<', $f) or die "$f: $!"; map { chomp; $_ } grep { !/^#/ && /\S/ } <$h> }
-sub pairs($) { map { my ($k, $v, @x) = split /\t/; die "$_[0]: need KEY<TAB>VALUE: $_\n" if !defined $v || @x; ($k => $v) } lines($_[0]) }
-my @block = map { qr/$_/ } lines('exceptions/blocklist');
-my @ecos = map { my ($re, $e) = split /\t/; [qr/$re/, $e] } lines('exceptions/ecosystems');
-my %brmap = pairs('exceptions/brmap'); # Fedora dependency -> openSUSE one, or - when not needed
+my @block = map { qr/$_/ } fc::lines('exceptions/blocklist');
+my @ecos; { my @p = fc::pairs('exceptions/ecosystems'); while (my ($re, $e) = splice @p, 0, 2) { push @ecos, [qr/$re/, $e] } }
+my %brmap = fc::pairs('exceptions/brmap'); # Fedora dependency -> openSUSE one(s), or - when not needed
 
 my %status; tsv::read_tsv("$cache/match.tsv", sub { $status{$_[0]} = $_[1] });
 my %known; # dependency names openSUSE provides
@@ -56,7 +50,7 @@ sub ok($) {
         return 1 if $n =~ /\(x86-32\)$/; # multilib
         $n =~ s/^python3\.\d+dist\(/python3dist(/; $n =~ s/\[[^]]*\]\)$/)/; # python3.15dist(foo[toml]) -> python3dist(foo)
         my $m = $brmap{$n} // $brmap{$n =~ s/\(x86-64\)$//r} // $n;
-        return 1 if $m eq '-' || $known{$m} || $knownlc{lc $m};
+        return 1 if $m eq '-' || !grep { !$known{$_} && !$knownlc{lc $_} } split /,/, $m; # brmap: a,b needs both
     }
     return 0;
 }
