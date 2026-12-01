@@ -1,0 +1,78 @@
+#!/bin/bash
+# SPDX-License-Identifier: GPL-2.0-or-later
+# usage: check [profile|compat|scripts]...  - offline self-test; without arguments all three
+# run it before committing a change here
+# profile: prjconf and manifest are well-formed (pushprjconf runs this before it pushes)
+# compat:  the exceptions/ files parse; mkcompat's fedora-compat.spec parses with rpmspec and installs
+#          exceptions/macros unchanged, as a macros file rpm can load (pushcompat runs this)
+# scripts: the scripts compile
+. "$(dirname "$0")/lib.sh"
+rc=0
+bad() { echo "check: $*" >&2; rc=1; }
+
+check_profile() {
+    # prjconf: KEYWORD: lines (or %if ...), then one Macros: ... :Macros block up to the end of the file
+    awk '
+        function bad(t) { print "check: prjconf:" FNR ": " t; rc = 1 }
+        /^[[:space:]]*(#|$)/ { next }
+        $0 == "Macros:" { if (open || closed) bad("second Macros:"); open = 1; next }
+        $0 == ":Macros" { if (!open) bad(":Macros without Macros:"); open = 0; closed = 1; next }
+        open { next }
+        closed { bad("text after :Macros: " $0); next }
+        !/^([A-Z][A-Za-z]*: *[^ ]|%)/ { bad("neither KEYWORD: VALUE nor a % line: " $0) }
+        END { if (open) bad("Macros: is not closed by :Macros"); exit rc }' "$top/prjconf" >&2 || rc=1
+    # its mingw32 and mingw64 substitutions are kept in step by hand (Fedora has no mingw64-nsis)
+    local d
+    d=$(diff <(grep '^Substitute: mingw32-' "$top/prjconf" | grep -v '^Substitute: mingw32-nsis ' | sed 's/mingw32/mingwNN/g') \
+             <(grep '^Substitute: mingw64-' "$top/prjconf" | sed 's/mingw64/mingwNN/g')) ||
+        bad "prjconf: the mingw32 (<) and mingw64 (>) substitutions differ:"$'\n'"$d"
+    python3 -c 'import yaml' 2>/dev/null || return 0 # no PyYAML: the manifest goes unchecked
+    python3 -c '
+import sys, yaml
+try:
+    m = yaml.safe_load(open(sys.argv[1]))
+    assert m["package_set"]["branch"] == sys.argv[2], "package_set: branch is not " + sys.argv[2]
+    assert m["presets"] and all(p.get("name") and p.get("repo") and p.get("architectures") for p in m["presets"]), \
+        "every preset needs name, repo and architectures"
+except Exception as e:
+    sys.exit("check: manifest: " + " ".join(str(e).split()))' "$top/manifest" "$branch" || rc=1
+}
+
+check_compat() {
+    perl -I"$top/lib" -Mfc -e '
+        fc::pairs("exceptions/$_") for qw(brmap have);
+        my @eco = fc::pairs("exceptions/ecosystems");
+        qr/$_/ for fc::lines("exceptions/blocklist"), @eco[grep { !($_ % 2) } 0 .. $#eco]' || bad "exceptions/ do not parse"
+    local t; t=$(mktemp -d) || { bad "mktemp failed"; return; }
+    if ! "$top/mkcompat" "$t" 2> "$t/log"; then
+        bad "mkcompat failed: $(cat "$t/log")"
+    elif command -v rpmspec > /dev/null; then
+        rpmspec -q "$t/fedora-compat.spec" > /dev/null || bad "fedora-compat.spec does not parse"
+        # the macros file as the spec's here-document writes it, after rpm's expansion: it must be
+        # exceptions/macros again, and rpm must be able to load it
+        rpmspec -P "$t/fedora-compat.spec" | sed -n "/<<'FEDORA_MACROS'\$/,/^FEDORA_MACROS\$/p" | sed '1d;$d' > "$t/macros"
+        cmp "$t/macros" <(grep -v '^#' "$top/exceptions/macros" | grep .) >&2 || bad "fedora-rpm-macros would not install exceptions/macros as written"
+        rpm --load="$t/macros" --eval '%{nil}' > /dev/null || bad "exceptions/macros is not a valid rpm macros file"
+    fi
+    rm -rf "$t"
+}
+
+check_scripts() {
+    local f out
+    for f in "$top"/* "$top"/lib/*.pm; do
+        [ -f "$f" ] || continue
+        case $f in *.pm|*.sh) ;; *) [ -x "$f" ] || continue ;; esac
+        case $f:$(head -n1 "$f") in
+            *.pm:*|*perl*) out=$(perl -I"$top/lib" -c "$f" 2>&1) || bad "$out" ;;
+            *.sh:*|*bash*) bash -n "$f" || bad "${f##*/} does not parse" ;;
+            *)             sh -n "$f" || bad "${f##*/} does not parse" ;;
+        esac
+    done
+}
+
+[ $# -gt 0 ] || set -- profile compat scripts
+for what in "$@"; do
+    case $what in profile|compat|scripts) check_$what ;; *) die "usage: check [profile|compat|scripts]..." ;; esac
+done
+[ $rc != 0 ] || echo "check: ok ($*)"
+exit $rc

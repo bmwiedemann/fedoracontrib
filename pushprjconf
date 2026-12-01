@@ -3,6 +3,7 @@
 # usage: [commit=1] pushprjconf  - put ./prjconf into $gitea/$org/.profile as _config (the OBS project
 # config) and ./manifest as _manifest (the repositories to build for)
 . "$(dirname "$0")/lib.sh"
+"$top/check" profile > /dev/null || die "not pushing a broken project config: it would stop every build"
 w=$cache/compat/.profile
 if [ -d "$w/.git" ]; then
     # -f: an earlier dry run leaves _config and _manifest modified

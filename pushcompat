@@ -4,6 +4,7 @@
 # $gitea/$org/fedora-compat and push it to its $branch; creates the repo if needed
 # commit=0 (default) only shows the change
 . "$(dirname "$0")/lib.sh"
+"$top/check" compat > /dev/null || die "exceptions/ or the generated spec are broken, nothing pushed"
 pkg=fedora-compat
 w=$cache/compat/$pkg
 if gitea_repo_exists $pkg; then exists=1; else exists=0; fi
