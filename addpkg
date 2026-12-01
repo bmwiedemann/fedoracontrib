@@ -4,7 +4,8 @@
 # Fedora's $fedorabranch (rawhide) is pushed unchanged as $fedorabranch.
 # $branch (factory) is what OBS builds: it starts as a copy of rawhide, and when it has
 # our own commits on top, new Fedora commits are merged into it. On a merge conflict
-# only rawhide is updated, factory is left as is, and the exit code is 1.
+# (or histories that cannot be merged at all) only rawhide is updated, factory is left as is,
+# and the exit code is 1.
 # Packages Fedora retired (dead.package) are not touched and reported (exit code 1).
 # commit=0 (default) only fetches and prints what would be done
 # force=1: accept a rewritten Fedora rawhide history (factory is never force-pushed)
@@ -19,7 +20,7 @@ for pkg in "$@"; do
     if gitea_repo_exists "$pkg"; then exists=1; else exists=0; fi
     st=$(awk -F'\t' -v k="$pkg" '$1 == k { print $2 " " $3 }' "$cache/match.tsv" 2>/dev/null)
     case "$st" in
-        have-*) if [ "$dup" != 1 ] && [ $exists = 0 ]; then log "$pkg: openSUSE already has it ($st), use dup=1"; continue; fi ;;
+        have-*) if [ "$dup" != 1 ] && [ $exists = 0 ]; then fail "openSUSE already has it ($st), use dup=1"; continue; fi ;;
         '') [ -e "$cache/match.tsv" ] && log "$pkg: not a Fedora rawhide source in $cache/match.tsv (retired?)" ;;
     esac
     g=$cache/git/$pkg.git
@@ -40,6 +41,7 @@ for pkg in "$@"; do
     fi
     ours=$(git -C "$g" rev-parse -q --verify "refs/obs/$branch")
     # decide the new factory head
+    conflict=0
     if [ -z "$ours" ]; then
         new=$up what="$branch: new at $s"
     elif git -C "$g" merge-base --is-ancestor "$up" "$ours"; then
@@ -49,10 +51,10 @@ for pkg in "$@"; do
     elif tree=$(git -C "$g" merge-tree --write-tree --name-only "$ours" "$up"); mt=$?; [ $mt = 0 ]; then
         new=$(git -C "$g" commit-tree "$tree" -p "$ours" -p "$up" -m "Merge Fedora $fedorabranch $s into $branch") || { fail "commit-tree failed"; continue; }
         what="$branch: merge $fedorabranch $s into ${ours:0:7} -> ${new:0:7}"
-    elif [ $mt != 1 ]; then # not a conflict: unrelated histories, corrupt repo ...
-        fail "merge-tree failed ($mt) merging $fedorabranch $s into $branch ${ours:0:7}"; continue
-    else # still push rawhide, so the conflict can be resolved from the gitea repo
-        new=$ours what="$branch: CONFLICT merging $fedorabranch $s into ${ours:0:7}: $(echo "$tree" | sed '1d;/^$/,$d' | tr '\n' ' ')- resolve by hand"
+    else # still push rawhide, so this can be resolved from the gitea repo
+        if [ $mt = 1 ]; then why=$(echo "$tree" | sed '1d;/^$/,$d' | tr '\n' ' ') # the conflicting files
+        else why="merge-tree failed ($mt: unrelated histories?) "; fi
+        new=$ours conflict=1 what="$branch: CONFLICT merging $fedorabranch $s into ${ours:0:7}: $why- resolve by hand"
         rc=1
     fi
     refspecs=() todo=()
@@ -61,7 +63,7 @@ for pkg in "$@"; do
         p=; [ "$force" = 1 ] && p=+
         refspecs+=("$p$up:refs/heads/$fedorabranch"); todo+=("$fedorabranch $s")
     fi
-    [ "$new" = "$ours" ] && [[ $what != *CONFLICT* ]] || todo+=("$what")
+    if [ "$new" != "$ours" ] || [ $conflict = 1 ]; then todo+=("$what"); fi
     if [ ${#refspecs[@]} = 0 ]; then log "$pkg: nothing to push ($what)"; continue; fi
     msg=$(printf '%s, ' "${todo[@]}"); msg=${msg%, }
     if [ "$commit" != 1 ]; then
