@@ -4,9 +4,22 @@
 # without commit=1, updateall only reports what it would push
 set -e
 cd "$(dirname "$0")"
+c=${cache:-cache}
+# one run at a time: a slow one must not meet the next from cron in $cache. flock runs us again and
+# holds the lock itself (-o), so that nothing we start (ssh ControlPersist, git gc) can keep it
+if [ -z "$update_locked" ]; then
+    mkdir -p "$c"
+    rc=0; update_locked=1 flock -n -o -E 99 "$c/update.lock" ./update "$@" || rc=$?
+    [ $rc != 99 ] || { echo "update: another update is running" >&2; exit 1; }
+    exit $rc
+fi
 ( cd "${debiancontrib:-$HOME/git/debiancontrib}" && ./fetchindex && ./indexsuse )
 ./fetchindex
 ./indexfedora
 ./match
 ./candidates > /dev/null
+# prjconf tells the specs which Fedora they are built for, and rawhide moves on twice a year
+rawhide=$(awk -F'\t' '$1 == "fedora-release" { sub(/-.*/, "", $3); print $3 }' "$c/fedora-binaries.tsv")
+ours=$(awk '$1 == "%fedora" { print $2 }' prjconf)
+[ "$ours" = "$rawhide" ] || echo "update: WARNING: prjconf says %fedora $ours, rawhide is Fedora $rawhide: change it and run pushprjconf" >&2
 ./updateall
