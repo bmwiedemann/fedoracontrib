@@ -22,7 +22,7 @@ my (%src, %surl, %url, %prov, %binsrc);
 tsv::read_tsv("$suse/suse-sources.tsv", sub { push @{$src{lc $_[0]}}, $_[3]; $surl{lc $_[0]} //= norm_url($_[2]); push @{$url{norm_url($_[2])}}, $_[0] if $_[2] =~ m{^https?://[^/]+/.} });
 tsv::read_tsv("$suse/suse-binaries.tsv", sub { $binsrc{$_[0]} //= $_[1] || $_[0] });
 tsv::read_tsv("$suse/suse-provides.tsv", sub { $prov{$_[0]} //= $_[1] unless $_[1] =~ /-32bit$/ }); # also has every binary name and the /usr/bin etc. files
-my %provlc = map { lc($_) => $prov{$_} } grep { !m{[/(]} } keys %prov;
+my %provlc; $provlc{lc $_} //= $prov{$_} for grep { !m{[/(]} } sort keys %prov; # sorted: Cython/cython must not depend on hash order
 sub sq($) { lc($_[0]) =~ s/[._-]+/-/gr }
 my %sq; $sq{sq($_)} //= $_ for sort keys %src;
 sub susesrc($) { my $b = shift; $binsrc{$b} // $b }
