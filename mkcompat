@@ -22,7 +22,10 @@ use File::Find; use File::Copy; use Digest::SHA;
 my @lua; find({ no_chdir => 1, wanted => sub { push @lua, $1 if -f && m{^\Q$top\E/compat/lua/(.+\.lua)$} } }, "$top/compat/lua") if -d "$top/compat/lua";
 @lua = sort @lua;
 my %luadirs; for (@lua) { my $d = $_; $luadirs{$d} = 1 while $d =~ s{/[^/]+$}{} }
-unlink glob("$dir/lua-*.lua"), glob("$dir/files-*");
+# the sources of the last run (not with glob(): it splits $dir at spaces and would match elsewhere)
+opendir(my $dh, $dir) or die "$dir: $!\n";
+unlink map { "$dir/$_" } grep { /^lua-.*\.lua$|^files-/ } readdir $dh;
+closedir $dh;
 my (@luasrc, @luainst, @luafiles, %flat);
 for my $i (0 .. $#lua) {
     (my $flat = "lua-$lua[$i]") =~ s{/}{-}g;
