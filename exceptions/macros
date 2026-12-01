@@ -1,6 +1,6 @@
 # rpm macros Fedora's redhat-rpm-config defines and openSUSE lacks; installed by
-# fedora-compat's fedora-rpm-macros subpackage as %{_rpmmacrodir}/macros.fedora-compat
-# (one macro per line, as in an rpm macros file)
+# fedora-compat's fedora-rpm-macros subpackage as %{_rpmmacrodir}/macros.zz-fedora-compat
+# (as in an rpm macros file; ./check tells whether rpm can load it)
 %_pkgdocdir %{_docdir}/%{name}
 # gcc-gfortran (macros.gfortran): Fortran module directory
 %_fmoddir %{_libdir}/gfortran/modules

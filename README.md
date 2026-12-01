@@ -13,7 +13,8 @@ every repo automatically).
     commit=1 ./addpkg sl cowsay
     commit=1 ./pushcompat      # regenerate + push fedora-compat from exceptions/brmap
     commit=1 ./updateall       # sync all repos in the org
-    commit=1 ./update          # regular maintenance (cron): all of the above + updateall
+    commit=1 ./update          # regular maintenance (cron): the indexes, match, candidates, updateall
+    ./check                    # offline self-test, before committing a change here
 
 The gitea token is read from `~/.config/tea/config.yml` (or `$GITEA_TOKEN`);
 pushing uses ssh.
@@ -24,8 +25,9 @@ pushing uses ssh.
 - `factory`: what OBS builds. Starts as a copy of `rawhide`. Our own fixes are
   committed here; `addpkg` then merges new Fedora commits into it (no
   force-pushes; a push fails rather than overwrite a `factory` commit made
-  meanwhile). On a conflict only `rawhide` is updated and the package is
-  reported; resolve it by merging `rawhide` into `factory` by hand.
+  meanwhile). On a conflict (or when the histories are unrelated) only
+  `rawhide` is updated and the package is reported; resolve it by merging
+  `rawhide` into `factory` by hand.
   `git log rawhide..factory` shows our changes.
 - Retired Fedora packages (`dead.package`) are reported and left untouched.
 - `force=1` accepts a rewritten Fedora `rawhide` history; `factory` is never forced.
@@ -44,7 +46,7 @@ and checks it against the checksum in `repomd.xml`.
 - `have-name`, `have-norm`: same or renamed source name (python3-, mingw-, php- ...;
   a version suffix only with the same homepage)
 - `have-devel`: such a name match, but only in a devel project, not in
-  Tumbleweed/Slowroll (counts as "have", as in debiancontrib; `candidates devel=1`
+  Tumbleweed/Slowroll (counts as "have", as in debiancontrib; `devel=1 ./candidates`
   proposes them anyway)
 - `have-binary`: Fedora's binary package names exist in openSUSE
 - `have-provides`: their pkgconfig(), perl(), python3dist(), soname, /usr/bin ... provides do
@@ -52,7 +54,9 @@ and checks it against the checksum in `repomd.xml`.
 - `missing`
 
 Weaker matches go to `out/match-audit.tsv` for review. `addpkg` refuses to
-create a repo for a `have-*` package unless `dup=1`.
+create a repo for a `have-*` package unless `dup=1`. Fedora sources with a `+`
+in the name (`gtk+`, `libsigc++20` ...) cannot be mirrored: gitea has no such
+repo names.
 
 ## Candidates
 
@@ -110,6 +114,14 @@ The project config lives in `prjconf` here and the repositories to build for in
 since OBS expands them before anything is installed.
 
 - `out/unresolved.tsv`: most wanted unresolved dependencies, to extend brmap
+
+## Checks
+
+`./check` needs no network: the scripts compile, `exceptions/` parse, the generated
+`fedora-compat.spec` parses and installs `exceptions/macros` as a macros file rpm can
+load, `prjconf` and `manifest` are well-formed. `pushcompat` and `pushprjconf` run
+their part of it and push nothing when it fails. `update` warns when `%fedora` in
+`prjconf` is no longer rawhide's number, and holds a lock, so cron runs cannot overlap.
 
 The biggest blocker is `pyproject-rpm-macros` (about 1100 candidates): openSUSE's
 python-rpm-macros lacks Fedora's %pyproject_buildrequires/%pyproject_save_files.
