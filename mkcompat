@@ -28,9 +28,10 @@ my @lua; find({ no_chdir => 1, wanted => sub { push @lua, $1 if -f && m{^\Q$top\
 @lua = sort @lua;
 my %luadirs; for (@lua) { my $d = $_; $luadirs{$d} = 1 while $d =~ s{/[^/]+$}{} }
 unlink glob("$dir/lua-*.lua"), glob("$dir/files-*");
-my (@luasrc, @luainst, @luafiles);
+my (@luasrc, @luainst, @luafiles, %flat);
 for my $i (0 .. $#lua) {
     (my $flat = "lua-$lua[$i]") =~ s{/}{-}g;
+    die "compat/lua: $lua[$i] and another file both become $flat\n" if $flat{$flat}++;
     copy("$top/compat/lua/$lua[$i]", "$dir/$flat") or die "$lua[$i]: $!\n";
     push @luasrc, sprintf("# sha256 %s (so a changed file changes the spec, and with it the version)", Digest::SHA->new(256)->addfile("$top/compat/lua/$lua[$i]")->hexdigest),
         sprintf("Source%d:      %s", 100 + $i, $flat);
@@ -43,13 +44,14 @@ my (@filesrc, @fileinst, @filestanzas);
 my %sysdir = map { $_ => 1 } qw(/usr /usr/bin /usr/lib /usr/lib/rpm /usr/lib/rpm/macros.d /usr/libexec /usr/share /etc);
 my $fi = 200;
 for my $pkg (sort grep { -d "$top/compat/files/$_" } map { s{.*/}{}r } glob("$top/compat/files/*")) {
-    my @txt = split /\n/, slurp("$top/compat/files/$pkg.txt");
+    my @txt = map { s/%/%%/gr } split /\n/, slurp("$top/compat/files/$pkg.txt"); # rpm expands macros in descriptions
     my $summary = shift @txt;
     die "compat/files/$pkg.txt: need a summary line and a description\n" unless defined $summary && @txt;
     my @f; find({ no_chdir => 1, wanted => sub { push @f, $1 if -f && m{^\Q$top\E/compat/files/\Q$pkg\E(/.+)$} } }, "$top/compat/files/$pkg");
     my (%dirs, @list);
     for my $path (sort @f) {
         (my $flat = "files-$pkg$path") =~ s{/}{-}g;
+        die "compat/files: $pkg$path and another file both become $flat\n" if $flat{$flat}++;
         my $src = "$top/compat/files/$pkg$path";
         copy($src, "$dir/$flat") or die "$src: $!\n";
         push @filesrc, sprintf("# sha256 %s", Digest::SHA->new(256)->addfile($src)->hexdigest), sprintf("Source%d:      %s", $fi, $flat);
@@ -139,15 +141,11 @@ FEDORA_MACROS
 
 %changelog
 EOF
-$tmpl =~ s/\@YEAR\@/strftime('%Y', gmtime)/e;
-$tmpl =~ s/\@MAPPINGS\@/$stanzas/;
-$tmpl =~ s/\@MACROS\@/$macros/;
-$tmpl =~ s/\@LUASOURCES\@/join("\n", @luasrc)/e;
-$tmpl =~ s/\@LUAINSTALL\@/join("\n", @luainst)/e;
-$tmpl =~ s/\@LUAFILES\@/join("\n", @luafiles)/e;
-$tmpl =~ s/\@FILESOURCES\@/join("\n", @filesrc)/e;
-$tmpl =~ s/\@FILEINSTALL\@/join("\n", @fileinst)/e;
-$tmpl =~ s/\@FILEPACKAGES\@/join("\n", @filestanzas)/e;
+# one pass, so nothing is looked for in what was inserted; VERSION comes last (below)
+my %fill = (YEAR => strftime('%Y', gmtime), MAPPINGS => $stanzas, MACROS => $macros,
+    LUASOURCES => join("\n", @luasrc), LUAINSTALL => join("\n", @luainst), LUAFILES => join("\n", @luafiles),
+    FILESOURCES => join("\n", @filesrc), FILEINSTALL => join("\n", @fileinst), FILEPACKAGES => join("\n", @filestanzas));
+$tmpl =~ s/\@([A-Z]+)\@/$1 eq 'VERSION' ? "\@VERSION\@" : $fill{$1} \/\/ die "template: unknown \@$1\@\n"/ge;
 
 # keep the version unless the content changed (as debiancontrib's mkcompat)
 my $file = "$dir/fedora-compat.spec";
@@ -159,7 +157,7 @@ if (-e $file) {
     (my $newbody = $tmpl) =~ s/^Version:.*$//m; $newbody =~ s/^# Copyright.*$//m;
     $version = $oldv if defined($oldv) && $oldbody eq $newbody;
 }
-$tmpl =~ s/\@VERSION\@/$version/;
+$tmpl =~ s/^Version:\s*\K\@VERSION\@/$version/m or die "template: no Version: \@VERSION\@\n";
 open(my $s, '>', "$file.new") or die "$file.new: $!\n"; print $s $tmpl; close $s or die;
 rename "$file.new", $file or die "$file: $!\n";
 printf STDERR "%s: %d mappings, version %s\n", $file, scalar @map, $version;
