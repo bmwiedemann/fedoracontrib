@@ -61,7 +61,6 @@ git_push() {
 
 # sibling projects whose code and data we reuse
 : ${debiancontrib:=$HOME/git/debiancontrib} # lib/tsv.pm, lib/deb.pm; its indexsuse output in $suse
-: ${susepkginfo:=$HOME/git/susepkginfo}     # getprimary
 : ${suse:=$debiancontrib/cache}             # suse-{sources,binaries,provides}.tsv from debiancontrib's fetchindex+indexsuse
 : ${fedoramirror:=https://ftp.gwdg.de/pub/linux/fedora/linux/development/rawhide/Everything}
 export PERL5LIB=$debiancontrib/lib${PERL5LIB:+:$PERL5LIB}

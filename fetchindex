@@ -3,13 +3,37 @@
 # usage: fetchindex  - download Fedora rawhide repodata and the list of our repos into $cache
 # the openSUSE side comes from debiancontrib: run its fetchindex + indexsuse to refresh $suse
 . "$(dirname "$0")/lib.sh"
-set -o pipefail
+
+# fetch_primary URL DIR: put the primary.xml.zst of the rpm-md repo at URL into DIR, downloading it
+# unless DIR has it already. It is checked against the checksum in repomd.xml on every run, so a
+# cut-off download is removed instead of being used.
+fetch_primary() {
+    local url=${1%/} d=$2 curl=(curl -sSfL --connect-timeout 30 --retry 3) type sum href f
+    mkdir -p "$d"
+    "${curl[@]}" --max-time 300 -R -o "$d/repomd.xml.new" "$url/repodata/repomd.xml" || return 1
+    read -r type sum href < <(python3 -c '
+import sys, xml.etree.ElementTree as ET
+ns = {"r": "http://linux.duke.edu/metadata/repo"}
+d = ET.parse(sys.argv[1]).getroot().find("r:data[@type=\"primary\"]", ns)
+c = d.find("r:checksum", ns)
+print(c.get("type"), c.text, d.find("r:location", ns).get("href"))' "$d/repomd.xml.new")
+    # indexfedora reads zstd; the name is used as a file name here
+    [[ $type =~ ^sha(256|512)$ && $sum =~ ^[0-9a-f]+$ && $href =~ ^repodata/[A-Za-z0-9._-]+\.zst$ ]] ||
+        { log "$url: repomd.xml has no zstd primary with a sha256/sha512 checksum (found: '$type' '$href')"; return 1; }
+    f=$d/${href##*/}
+    if [ ! -e "$f" ]; then
+        log "fetching $url/$href"
+        "${curl[@]}" --max-time 1800 -o "$f.part" "$url/$href" && mv "$f.part" "$f" || return 1
+    fi
+    echo "$sum  $f" | "${type}sum" -c --quiet - >&2 || { rm -f "$f"; log "$f: removed, rerun to download it again"; return 1; }
+    ln -f "$f" "$d/primary.xml.zst" && mv "$d/repomd.xml.new" "$d/repomd.xml" || return 1
+    find "$d" -name '*-primary.xml.*' -links 1 -delete # superseded and unfinished downloads
+}
+
 for t in source/tree x86_64/os; do
-    d=$cache/fedora/${t%%/*}; mkdir -p $d
-    (cd $d && "$susepkginfo/getprimary" $fedoramirror/$t/ > getprimary.log 2>&1) || { cat $d/getprimary.log >&2; die "fetching $t failed"; }
-    find $d -name '*-primary.xml.*' -links 1 -delete # superseded downloads (primary.xml.* is a hardlink to the current one)
+    fetch_primary "$fedoramirror/$t" "$cache/fedora/${t%%/*}" || die "fetching the Fedora $t repodata failed"
 done
-orgrepos > $cache/ours.txt.new || die "cannot list $org repos, keeping old $cache/ours.txt"
-mv $cache/ours.txt.new $cache/ours.txt
-for f in sources provides; do [ -e "$suse/suse-$f.tsv" ] || die "missing $suse/suse-$f.tsv: run fetchindex + indexsuse in $debiancontrib"; done
-log "fetchindex done: $(wc -l < $cache/ours.txt) repos in $org; openSUSE index from $(date -r $suse/suse-sources.tsv +%F)"
+orgrepos > "$cache/ours.txt.new" || die "cannot list $org repos, keeping old $cache/ours.txt"
+mv "$cache/ours.txt.new" "$cache/ours.txt"
+for f in sources binaries provides; do [ -e "$suse/suse-$f.tsv" ] || die "missing $suse/suse-$f.tsv: run fetchindex + indexsuse in $debiancontrib"; done
+log "fetchindex done: $(wc -l < "$cache/ours.txt") repos in $org; Fedora repodata from $(date -r "$cache/fedora/x86_64/repomd.xml" +%F), openSUSE index from $(date -r "$suse/suse-sources.tsv" +%F)"

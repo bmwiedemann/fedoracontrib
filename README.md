@@ -33,9 +33,9 @@ pushing uses ssh.
 ## Tracking what exists
 
 The openSUSE side is shared with ../debiancontrib: run its `fetchindex` and
-`indexsuse` to refresh `cache/suse-*.tsv` there. Fedora repodata is fetched
-with ../susepkginfo's `getprimary`; `lib/tsv.pm` and `norm_url` come from
-debiancontrib.
+`indexsuse` to refresh `cache/suse-*.tsv` there; `lib/tsv.pm` and `norm_url`
+come from debiancontrib too. `fetchindex` downloads Fedora's `primary.xml.zst`
+and checks it against the checksum in `repomd.xml`.
 
 `match` assigns each Fedora source one status:
 
